@@ -5,7 +5,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { compileBusinessIr, sha256Hex } from '../../compiler/index.ts';
 import type { ArchitectureProfile, BusinessManifest, FixtureFile, ProjectSettings } from '../../compiler/contracts.ts';
-import { SLUG_PATTERN } from '../../shared/errors.ts';
+import { AppError, SLUG_PATTERN } from '../../shared/errors.ts';
 import {
   DEFAULT_PROFILE,
   DEFAULT_WORKSPACE_ID,
@@ -78,6 +78,15 @@ interface SqliteJobRow {
   created_at: string;
   claimed_at: string | null;
   completed_at: string | null;
+  lease_owner: string | null;
+  lease_expires_at: string | null;
+  failure_code: string | null;
+  failure_detail: string | null;
+  next_retry_at: string | null;
+  max_attempts: number;
+  trace_id: string | null;
+  pinned_profile_id: string | null;
+  pinned_settings_json: string | null;
 }
 
 interface SqliteArtifactRow {
@@ -182,6 +191,13 @@ export class SqliteWorkspaceStore {
         created_at TEXT NOT NULL,
         claimed_at TEXT,
         completed_at TEXT,
+        lease_owner TEXT,
+        lease_expires_at TEXT,
+        failure_code TEXT,
+        failure_detail TEXT,
+        next_retry_at TEXT,
+        max_attempts INTEGER NOT NULL DEFAULT 3,
+        trace_id TEXT,
         UNIQUE (workspace_id, idempotency_key)
       );
 
@@ -258,6 +274,30 @@ export class SqliteWorkspaceStore {
         UNIQUE (workspace_id, idempotency_key)
       );
     `);
+
+    const cols = (this.db.prepare('PRAGMA table_info(generation_jobs)').all() as Array<{ name: string }>).map(
+      (c) => c.name
+    );
+    const colSet = new Set(cols);
+    const additiveColumns: Array<[string, string]> = [
+      ['lease_owner', 'TEXT'],
+      ['lease_expires_at', 'TEXT'],
+      ['failure_code', 'TEXT'],
+      ['failure_detail', 'TEXT'],
+      ['next_retry_at', 'TEXT'],
+      ['max_attempts', 'INTEGER NOT NULL DEFAULT 3'],
+      ['trace_id', 'TEXT'],
+      ['pinned_profile_id', 'TEXT'],
+      ['pinned_settings_json', 'TEXT'],
+    ];
+    for (const [colName, colType] of additiveColumns) {
+      if (!colSet.has(colName)) {
+        this.db.exec(`ALTER TABLE generation_jobs ADD COLUMN ${colName} ${colType};`);
+      }
+    }
+    this.db.exec(
+      'CREATE INDEX IF NOT EXISTS ix_jobs_status_lease ON generation_jobs (status, lease_expires_at);'
+    );
   }
 
   close(): void {
@@ -506,6 +546,15 @@ export class SqliteWorkspaceStore {
       createdAt: row.created_at,
       claimedAt: row.claimed_at,
       completedAt: row.completed_at,
+      leaseOwner: row.lease_owner ?? null,
+      leaseExpiresAt: row.lease_expires_at ?? null,
+      failureCode: row.failure_code ?? null,
+      failureDetail: row.failure_detail ?? null,
+      nextRetryAt: row.next_retry_at ?? null,
+      maxAttempts: row.max_attempts ?? 3,
+      traceId: row.trace_id ?? null,
+      pinnedProfileId: row.pinned_profile_id ?? null,
+      pinnedSettings: row.pinned_settings_json ? (JSON.parse(row.pinned_settings_json) as ProjectSettings) : null,
       artifacts: includeArtifacts ? this.loadArtifactsForJob(row.id) : [],
     };
   }
@@ -537,8 +586,10 @@ export class SqliteWorkspaceStore {
         .prepare(
           `INSERT INTO generation_jobs (
             id, workspace_id, idempotency_key, request_fingerprint, status,
-            project_id, manifest_version, manifest_sha256, attempt_count, created_at, claimed_at, completed_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            project_id, manifest_version, manifest_sha256, attempt_count, created_at, claimed_at, completed_at,
+            lease_owner, lease_expires_at, failure_code, failure_detail, next_retry_at, max_attempts, trace_id,
+            pinned_profile_id, pinned_settings_json
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           job.id,
@@ -552,7 +603,16 @@ export class SqliteWorkspaceStore {
           job.attemptCount,
           job.createdAt,
           job.claimedAt,
-          job.completedAt
+          job.completedAt,
+          job.leaseOwner ?? null,
+          job.leaseExpiresAt ?? null,
+          job.failureCode ?? null,
+          job.failureDetail ?? null,
+          job.nextRetryAt ?? null,
+          job.maxAttempts ?? 3,
+          job.traceId ?? null,
+          job.pinnedProfileId ?? null,
+          job.pinnedSettings ? JSON.stringify(job.pinnedSettings) : null
         );
 
       const artStmt = this.db.prepare(
@@ -562,6 +622,188 @@ export class SqliteWorkspaceStore {
       for (const art of job.artifacts) {
         artStmt.run(job.id, art.id, art.kind, art.relativePath, art.sha256, art.sizeBytes, art.content, art.contentType);
       }
+    });
+  }
+
+  claimNextGenerationJob(
+    workerId: string,
+    leaseDurationMs = 30_000,
+    now = new Date()
+  ): { claimed: GenerationJobRecord | null; exhaustedJobIds: string[] } {
+    return this.withTransaction(() => {
+      const nowIso = now.toISOString();
+      const leaseUntilIso = new Date(now.getTime() + leaseDurationMs).toISOString();
+      const exhaustedJobIds: string[] = [];
+
+      const candidates = this.db
+        .prepare(
+          `SELECT * FROM generation_jobs
+           WHERE (status = 'Pending' AND (next_retry_at IS NULL OR next_retry_at <= ?))
+              OR (status = 'Running' AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?)
+           ORDER BY created_at ASC`
+        )
+        .all(nowIso, nowIso) as unknown as SqliteJobRow[];
+
+      for (const row of candidates) {
+        if (row.attempt_count >= (row.max_attempts ?? 3)) {
+          this.db
+            .prepare(
+              `UPDATE generation_jobs
+               SET status = 'Failed', completed_at = ?, lease_owner = NULL, lease_expires_at = NULL,
+                   failure_code = 'RETRY_EXHAUSTED',
+                   failure_detail = 'Generation job exhausted maximum allowed attempts.'
+               WHERE id = ? AND attempt_count = ?`
+            )
+            .run(nowIso, row.id, row.attempt_count);
+          exhaustedJobIds.push(row.id);
+          continue;
+        }
+
+        const nextAttempt = row.attempt_count + 1;
+        const traceId = row.trace_id || crypto.randomBytes(16).toString('hex');
+        const upd = this.db
+          .prepare(
+            `UPDATE generation_jobs
+             SET status = 'Running',
+                 attempt_count = ?,
+                 claimed_at = ?,
+                 lease_owner = ?,
+                 lease_expires_at = ?,
+                 next_retry_at = NULL,
+                 trace_id = ?
+             WHERE id = ? AND status = ? AND attempt_count = ?`
+          )
+          .run(nextAttempt, nowIso, workerId, leaseUntilIso, traceId, row.id, row.status, row.attempt_count);
+
+        if (Number(upd.changes) === 1) {
+          const updatedRow = this.db
+            .prepare('SELECT * FROM generation_jobs WHERE id = ?')
+            .get(row.id) as unknown as SqliteJobRow;
+          return { claimed: this.mapJobRow(updatedRow, false), exhaustedJobIds };
+        }
+      }
+
+      return { claimed: null, exhaustedJobIds };
+    });
+  }
+
+  renewGenerationJobLease(
+    jobId: string,
+    workerId: string,
+    expectedAttempt: number,
+    leaseDurationMs = 30_000,
+    now = new Date()
+  ): boolean {
+    const leaseUntilIso = new Date(now.getTime() + leaseDurationMs).toISOString();
+    const res = this.db
+      .prepare(
+        `UPDATE generation_jobs
+         SET lease_expires_at = ?
+         WHERE id = ? AND status = 'Running' AND lease_owner = ? AND attempt_count = ?`
+      )
+      .run(leaseUntilIso, jobId, workerId, expectedAttempt);
+    return Number(res.changes) === 1;
+  }
+
+  completeGenerationJob(
+    jobId: string,
+    workerId: string,
+    expectedAttempt: number,
+    artifacts: StoredArtifact[],
+    now = new Date()
+  ): GenerationJobRecord {
+    if (!artifacts || artifacts.length === 0) {
+      throw new AppError(422, 'Cannot complete generation job without non-empty output artifacts.');
+    }
+    const nowIso = now.toISOString();
+    return this.withTransaction(() => {
+      const upd = this.db
+        .prepare(
+          `UPDATE generation_jobs
+           SET status = 'Completed',
+               completed_at = ?,
+               lease_owner = NULL,
+               lease_expires_at = NULL,
+               failure_code = NULL,
+               failure_detail = NULL
+           WHERE id = ? AND status = 'Running' AND lease_owner = ? AND attempt_count = ?`
+        )
+        .run(nowIso, jobId, workerId, expectedAttempt);
+
+      if (Number(upd.changes) !== 1) {
+        throw new AppError(409, 'Job lease ownership or attempt fence is no longer valid.');
+      }
+
+      this.db.prepare('DELETE FROM job_artifacts WHERE job_id = ?').run(jobId);
+      const artStmt = this.db.prepare(
+        `INSERT INTO job_artifacts (job_id, id, kind, relative_path, sha256, size_bytes, content, content_type)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const art of artifacts) {
+        artStmt.run(jobId, art.id, art.kind, art.relativePath, art.sha256, art.sizeBytes, art.content, art.contentType);
+      }
+
+      const row = this.db.prepare('SELECT * FROM generation_jobs WHERE id = ?').get(jobId) as unknown as SqliteJobRow;
+      return this.mapJobRow(row, true);
+    });
+  }
+
+  failGenerationJob(
+    jobId: string,
+    workerId: string,
+    expectedAttempt: number,
+    failureCode: string,
+    fixedSafeDetail: string,
+    retryDelayMs = 0,
+    now = new Date()
+  ): GenerationJobRecord {
+    const nowIso = now.toISOString();
+    const safeCode = (failureCode || 'GenerationError').replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 80) || 'GenerationError';
+    return this.withTransaction(() => {
+      const row = this.db
+        .prepare(
+          `SELECT * FROM generation_jobs
+           WHERE id = ? AND status = 'Running' AND lease_owner = ? AND attempt_count = ?`
+        )
+        .get(jobId, workerId, expectedAttempt) as unknown as SqliteJobRow | undefined;
+
+      if (!row) {
+        throw new AppError(409, 'Job lease ownership or attempt fence is no longer valid.');
+      }
+
+      const retryable = row.attempt_count < (row.max_attempts ?? 3);
+      if (retryable) {
+        const nextRetryIso = new Date(now.getTime() + Math.max(0, retryDelayMs)).toISOString();
+        this.db
+          .prepare(
+            `UPDATE generation_jobs
+             SET status = 'Pending',
+                 lease_owner = NULL,
+                 lease_expires_at = NULL,
+                 next_retry_at = ?,
+                 failure_code = ?,
+                 failure_detail = ?
+             WHERE id = ? AND attempt_count = ? AND lease_owner = ?`
+          )
+          .run(nextRetryIso, safeCode, fixedSafeDetail, jobId, expectedAttempt, workerId);
+      } else {
+        this.db
+          .prepare(
+            `UPDATE generation_jobs
+             SET status = 'Failed',
+                 completed_at = ?,
+                 lease_owner = NULL,
+                 lease_expires_at = NULL,
+                 next_retry_at = NULL,
+                 failure_code = ?,
+                 failure_detail = ?
+             WHERE id = ? AND attempt_count = ? AND lease_owner = ?`
+          )
+          .run(nowIso, safeCode, fixedSafeDetail, jobId, expectedAttempt, workerId);
+      }
+
+      const updated = this.db.prepare('SELECT * FROM generation_jobs WHERE id = ?').get(jobId) as unknown as SqliteJobRow;
+      return this.mapJobRow(updated, false);
     });
   }
 

@@ -7,6 +7,7 @@ import type {
   ValidationIssue,
   ValidationResult,
 } from './contracts.ts';
+import { FeatureMethodRegistry, FeatureRegistryError } from './feature-registry.ts';
 
 const PRIMITIVE_TYPES = new Set([
   'uuid',
@@ -202,6 +203,20 @@ export function validateManifest(manifest: BusinessManifest): ValidationResult {
         code: 'FEATURE_UNKNOWN_ENTITY',
         path: `features[${idx}].entityId`,
         message: `Feature '${feat.id}' references unknown entity '${feat.entityId}'.`,
+      });
+    }
+  }
+
+  let featureRegistry: FeatureMethodRegistry | null = null;
+  try {
+    featureRegistry = FeatureMethodRegistry.Build(manifest.features ?? []);
+  } catch (err) {
+    if (err instanceof FeatureRegistryError) {
+      errors.push({
+        severity: 'error',
+        code: err.code,
+        path: err.path,
+        message: err.message,
       });
     }
   }
@@ -438,20 +453,30 @@ export function validateManifest(manifest: BusinessManifest): ValidationResult {
           });
         }
       } else if (node.kind === 'execution' && node.config?.executionKind === 'call-feature' && node.config?.target) {
-        const feat = featuresById.get(node.config.target);
-        if (feat && node.inputSchema && feat.input) {
-          for (const port of node.inputSchema) {
-            const param = feat.input.find((p) => p.name.toLowerCase() === port.name.toLowerCase());
-            if (param && port.type && param.typeRef && port.type.toLowerCase() !== param.typeRef.toLowerCase()) {
-              const norm = (s: string) => (s.toLowerCase() === 'guid' ? 'uuid' : s.toLowerCase());
-              if (norm(port.type) !== norm(param.typeRef)) {
-                errors.push({
-                  severity: 'error',
-                  code: 'FLOW_SIGNATURE_MISMATCH',
-                  path: `flows[${flIdx}].nodes.${node.id}.inputSchema`,
-                  message: `Call-feature '${feat.id}' expects '${param.name}' as '${param.typeRef}', got '${port.type}'.`,
-                });
-              }
+        if (featureRegistry) {
+          const resolution = featureRegistry.tryResolve(node.config.target, {
+            params: (node.inputSchema ?? []).map((p) => ({
+              name: p.name,
+              typeRef: p.type,
+              required: p.required,
+            })),
+            sourcePath: `flows[${flIdx}].nodes.${node.id}`,
+          });
+          for (const issue of resolution.issues) {
+            if (issue.code === 'CALLABLE_NOT_FOUND') {
+              warnings.push({
+                severity: 'warning',
+                code: issue.code,
+                path: issue.path,
+                message: issue.message,
+              });
+            } else {
+              errors.push({
+                severity: 'error',
+                code: issue.code === 'SIGNATURE_TYPE_MISMATCH' || issue.code === 'SIGNATURE_PARAM_MISSING' ? 'FLOW_SIGNATURE_MISMATCH' : issue.code,
+                path: issue.path,
+                message: issue.message,
+              });
             }
           }
         }

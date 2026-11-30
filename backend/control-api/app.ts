@@ -11,16 +11,19 @@ import { createPublicationRouter } from './features/publication/routes.ts';
 import { createSimulationRouter } from './features/simulation/routes.ts';
 import { AuthService } from './infrastructure/auth-service.ts';
 import { SqliteWorkspaceStore } from './infrastructure/sqlite-store.ts';
+import { GenerationWorker } from './workers/generation-worker.ts';
 
 export interface ControlApiOptions {
   attachVite?: boolean;
   dbPath?: string;
   jwtSecret?: string;
   rootDir?: string;
+  startWorker?: boolean;
 }
 
 export interface ControlApiApp extends express.Express {
   store?: SqliteWorkspaceStore;
+  worker?: GenerationWorker;
 }
 
 export function resolveRepoRoot(explicitRoot?: string): string {
@@ -44,9 +47,14 @@ export async function createControlApiApp(options: ControlApiOptions = {}): Prom
   const store = new SqliteWorkspaceStore(resolvedDbPath);
   await store.seedBootstrapData(repoRoot);
   const auth = new AuthService(store, options.jwtSecret);
+  const worker = new GenerationWorker(store);
+  if (options.startWorker) {
+    worker.start();
+  }
 
   const app: ControlApiApp = express();
   app.store = store;
+  app.worker = worker;
   app.use(express.json({ limit: '4mb' }));
 
   app.get('/health', (_req, res) => {

@@ -309,6 +309,8 @@ export function buildStandaloneAppFiles(
     files[`frontend/src/generated/${slug}.generated.ts`] = frontend.typescriptModels;
     files[`frontend/src/generated/${slug}.client.ts`] = frontend.typescriptClient;
     files[`frontend/src/generated/${slug}.resources.ts`] = frontend.refineResources;
+    files[`frontend/src/generated/extensionRegistry.ts`] = frontend.extensionRegistryTs;
+    files[`frontend/src/custom/overrides.ts`] = frontend.customOverridesTs;
     files[`frontend/src/generated/${slug}.pages.tsx`] = frontend.reactPages;
     files[`frontend/tests/${slug}.e2e.spec.ts`] = testsAndTrace.playwrightTests;
   }

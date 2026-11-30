@@ -25,6 +25,7 @@ import {
 const publishSchema = z.object({
   expectedBaseSha: z.string().optional(),
   migrationApproved: z.boolean().optional(),
+  approvedSqlSha256: z.string().optional(),
 });
 
 const testProfileSchema = z.object({
@@ -148,6 +149,15 @@ export function createPublicationRouter(store: SqliteWorkspaceStore, auth: AuthS
         irDigest: ir.irDigest,
         planDigest: plan.planDigest,
         generatedAt: new Date().toISOString(),
+        migrationDiff: latestDiff
+          ? {
+              overallSafety: latestDiff.overallSafety,
+              upSqlSha256: latestDiff.upSqlSha256,
+              downSqlSha256: latestDiff.downSqlSha256,
+              requiresApproval: latestDiff.overallSafety === 'Destructive',
+              canApply: false,
+            }
+          : null,
         qualityGates,
         receipt: {
           schemaVersion: '1.0',
@@ -202,6 +212,15 @@ export function createPublicationRouter(store: SqliteWorkspaceStore, auth: AuthS
     }
     if (latestDiff?.overallSafety === 'Destructive' && !body.migrationApproved) {
       throw new AppError(422, 'Destructive schema migration requires explicit approval before publishing to main.');
+    }
+    if (body.approvedSqlSha256 && latestDiff && body.approvedSqlSha256.trim().toLowerCase() !== latestDiff.upSqlSha256) {
+      res.status(422).json({
+        code: 'MIGRATION_SQL_DIGEST_MISMATCH',
+        error: 'Migration SQL changed after approval digest was captured; re-review and re-approve before publishing.',
+        expectedSqlSha256: latestDiff.upSqlSha256,
+        providedSqlSha256: body.approvedSqlSha256,
+      });
+      return;
     }
 
     const generationId = crypto.randomUUID();

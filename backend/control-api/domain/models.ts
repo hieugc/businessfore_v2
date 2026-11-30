@@ -105,6 +105,15 @@ export interface GenerationJobRecord {
   createdAt: string;
   claimedAt: string | null;
   completedAt: string | null;
+  leaseOwner?: string | null;
+  leaseExpiresAt?: string | null;
+  failureCode?: string | null;
+  failureDetail?: string | null;
+  nextRetryAt?: string | null;
+  maxAttempts?: number;
+  traceId?: string | null;
+  pinnedProfileId?: string | null;
+  pinnedSettings?: ProjectSettings | null;
   artifacts: StoredArtifact[];
 }
 
@@ -201,6 +210,10 @@ export function toJobResponse(job: GenerationJobRecord) {
     createdAt: job.createdAt,
     claimedAt: job.claimedAt,
     completedAt: job.completedAt,
+    leaseExpiresAt: job.leaseExpiresAt ?? null,
+    failureCode: job.failureCode ?? null,
+    failureDetail: job.failureDetail ?? null,
+    traceId: job.traceId ?? null,
     artifactRefs: job.artifacts.map((a) => ({
       id: a.id,
       kind: a.kind,

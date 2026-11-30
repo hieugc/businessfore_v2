@@ -7,6 +7,10 @@ export * from './graph-simulator.ts';
 export * from './operator-registry.ts';
 export * from './ts-indexer.ts';
 export * from './impact-analyzer.ts';
+export * from './feature-registry.ts';
+export * from './extension-registry.ts';
+export * from './async-pipeline.ts';
+export * from './orchestrator.ts';
 export * from './emitters/elsa-emitter.ts';
 export * from './packager.ts';
 export * from './test-profile-runner.ts';
@@ -84,6 +88,8 @@ export function emitCodeBundle(
       typescriptModels: frontend.typescriptModels,
       typescriptClient: frontend.typescriptClient,
       refineResources: frontend.refineResources,
+      extensionRegistryTs: frontend.extensionRegistryTs,
+      customOverridesTs: frontend.customOverridesTs,
       reactPages: frontend.reactPages,
       nunitTests: testsAndTrace.nunitTests,
       playwrightTests: testsAndTrace.playwrightTests,

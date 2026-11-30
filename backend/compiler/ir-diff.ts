@@ -1,6 +1,7 @@
 import { sha256Hex, toPascal, toSnake } from '../shared/hash.ts';
 import { sqlType } from './contracts.ts';
 import type { BusinessManifest, DiffChange, ManifestDiffResult } from './contracts.ts';
+import { FeatureMethodRegistry } from './feature-registry.ts';
 
 export function compileBusinessIr(manifest: BusinessManifest) {
   const canonical = {
@@ -51,10 +52,13 @@ export function compileBusinessIr(manifest: BusinessManifest) {
     };
   });
 
+  const callableRegistry = FeatureMethodRegistry.Build(canonical.features);
+
   return {
     irVersion: '1.0',
     irDigest,
     ...canonical,
+    callableRegistry: callableRegistry.list(),
     traceability,
   };
 }
@@ -186,12 +190,17 @@ export function diffManifests(prev: BusinessManifest, next: BusinessManifest): M
 
   if (upLines.length === 1) upLines.push('-- No DDL schema changes detected.');
 
+  const upSql = upLines.join('\n');
+  const downSql = downLines.join('\n');
+
   return {
     fromDigest: prevIr.irDigest,
     toDigest: nextIr.irDigest,
     overallSafety,
     changes,
-    upSql: upLines.join('\n'),
-    downSql: downLines.join('\n'),
+    upSql,
+    downSql,
+    upSqlSha256: sha256Hex(upSql),
+    downSqlSha256: sha256Hex(downSql),
   };
 }

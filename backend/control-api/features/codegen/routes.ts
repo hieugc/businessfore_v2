@@ -19,12 +19,13 @@ import { AppError, GUID_PATTERN, SLUG_PATTERN } from '../../../shared/errors.ts'
 import { DEFAULT_PROFILE, toJobResponse, toProjectSummary } from '../../domain/models.ts';
 import type { AuthenticatedRequest, GenerationJobRecord } from '../../domain/models.ts';
 import type { AuthService } from '../../infrastructure/auth-service.ts';
-import { buildJobArtifacts } from '../../infrastructure/job-artifacts.ts';
 import type { SqliteWorkspaceStore } from '../../infrastructure/sqlite-store.ts';
+import { executeBusinessApplicationGeneration } from '../../workers/business-app-generation-executor.ts';
 
 const createJobBodySchema = z.object({
   manifestVersion: z.string().optional(),
   manifestSha256: z.string().optional(),
+  async: z.boolean().optional(),
 });
 
 function assertSlug(raw: unknown): string {
@@ -271,59 +272,87 @@ export function createCodegenRouter(store: SqliteWorkspaceStore, auth: AuthServi
   router.post(
     '/api/projects/:projectId/generation-jobs',
     auth.requireAuth('Editor'),
-    (req: AuthenticatedRequest, res) => {
-      const projectId = assertSlug(req.params.projectId);
-      const project = store.getProject(req.auth!.workspaceId, projectId);
-      if (!project) {
-        res.status(404).end();
-        return;
-      }
-
-      const body = createJobBodySchema.parse(req.body ?? {});
-      if (
-        body.manifestVersion !== project.manifestVersion ||
-        String(body.manifestSha256 ?? '').toLowerCase() !== project.manifestSha256
-      ) {
-        throw new AppError(422, 'Manifest version or digest does not match the current project artifact.');
-      }
-
-      const rawIdempotency = req.headers['idempotency-key'];
-      if (typeof rawIdempotency !== 'string' || !rawIdempotency.trim() || rawIdempotency.trim().length > 200) {
-        throw new AppError(400, 'A single Idempotency-Key header is required.');
-      }
-      const idempotencyKey = rawIdempotency.trim();
-      const fingerprint = sha256Hex(`${project.id}\n${project.manifestVersion}\n${project.manifestSha256}`);
-
-      const existingJob = store.getJobByIdempotencyKey(req.auth!.workspaceId, idempotencyKey);
-      if (existingJob) {
-        if (existingJob.requestFingerprint !== fingerprint) {
-          throw new AppError(409, 'Idempotency-Key was already used for a different request.');
+    async (req: AuthenticatedRequest, res, next) => {
+      try {
+        const projectId = assertSlug(req.params.projectId);
+        const project = store.getProject(req.auth!.workspaceId, projectId);
+        if (!project) {
+          res.status(404).end();
+          return;
         }
-        res.status(200).json(toJobResponse(existingJob));
-        return;
+
+        const body = createJobBodySchema.parse(req.body ?? {});
+        if (
+          body.manifestVersion !== project.manifestVersion ||
+          String(body.manifestSha256 ?? '').toLowerCase() !== project.manifestSha256
+        ) {
+          throw new AppError(422, 'Manifest version or digest does not match the current project artifact.');
+        }
+
+        const rawIdempotency = req.headers['idempotency-key'];
+        if (typeof rawIdempotency !== 'string' || !rawIdempotency.trim() || rawIdempotency.trim().length > 200) {
+          throw new AppError(400, 'A single Idempotency-Key header is required.');
+        }
+        const idempotencyKey = rawIdempotency.trim();
+        const profile = store.profilesById.get(project.profileId) ?? DEFAULT_PROFILE;
+        const fixtures = store.fixturesByProject.get(project.id) ?? null;
+        const fingerprint = sha256Hex(
+          `${project.id}\n${project.manifestVersion}\n${project.manifestSha256}\n${profile.id}@${profile.version}\n${JSON.stringify(project.settings)}`
+        );
+
+        const existingJob = store.getJobByIdempotencyKey(req.auth!.workspaceId, idempotencyKey);
+        if (existingJob) {
+          if (existingJob.requestFingerprint !== fingerprint) {
+            throw new AppError(409, 'Idempotency-Key was already used for a different request.');
+          }
+          res.status(200).json(toJobResponse(existingJob));
+          return;
+        }
+
+        const preferHeader = String(req.headers['prefer'] ?? '').toLowerCase();
+        const asyncRequested =
+          Boolean(body.async) ||
+          req.query.async === 'true' ||
+          preferHeader.includes('respond-async');
+
+        const now = new Date().toISOString();
+        const jobId = crypto.randomUUID();
+        const baseJob: GenerationJobRecord = {
+          id: jobId,
+          workspaceId: req.auth!.workspaceId,
+          idempotencyKey,
+          requestFingerprint: fingerprint,
+          status: asyncRequested ? 'Pending' : 'Completed',
+          projectId: project.id,
+          manifestVersion: project.manifestVersion,
+          manifestSha256: project.manifestSha256,
+          attemptCount: asyncRequested ? 0 : 1,
+          createdAt: now,
+          claimedAt: asyncRequested ? null : now,
+          completedAt: asyncRequested ? null : now,
+          maxAttempts: 3,
+          traceId: crypto.randomBytes(16).toString('hex'),
+          pinnedProfileId: profile.id,
+          pinnedSettings: project.settings,
+          artifacts: [],
+        };
+
+        if (!asyncRequested) {
+          const ac = new AbortController();
+          baseJob.artifacts = await executeBusinessApplicationGeneration(
+            baseJob,
+            project,
+            profile,
+            fixtures,
+            ac.signal
+          );
+        }
+
+        store.insertJob(baseJob);
+        res.status(202).location(`/api/generation-jobs/${baseJob.id}`).json(toJobResponse(baseJob));
+      } catch (err) {
+        next(err);
       }
-
-      const profile = store.profilesById.get(project.profileId) ?? DEFAULT_PROFILE;
-      const fixtures = store.fixturesByProject.get(project.id) ?? null;
-      const now = new Date().toISOString();
-      const job: GenerationJobRecord = {
-        id: crypto.randomUUID(),
-        workspaceId: req.auth!.workspaceId,
-        idempotencyKey,
-        requestFingerprint: fingerprint,
-        status: 'Completed',
-        projectId: project.id,
-        manifestVersion: project.manifestVersion,
-        manifestSha256: project.manifestSha256,
-        attemptCount: 1,
-        createdAt: now,
-        claimedAt: now,
-        completedAt: now,
-        artifacts: buildJobArtifacts(project, profile, fixtures, false),
-      };
-
-      store.insertJob(job);
-      res.status(202).location(`/api/generation-jobs/${job.id}`).json(toJobResponse(job));
     }
   );
 

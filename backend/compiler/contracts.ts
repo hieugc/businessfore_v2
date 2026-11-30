@@ -333,6 +333,8 @@ export interface ManifestDiffResult {
   changes: DiffChange[];
   upSql: string;
   downSql: string;
+  upSqlSha256: string;
+  downSqlSha256: string;
 }
 
 export function sqlType(field: FieldDef, provider: DatabaseProvider): string {

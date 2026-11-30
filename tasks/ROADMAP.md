@@ -6,18 +6,18 @@
 
 | Phase | Focus | Tasks | DONE | IN_PROGRESS | TODO | BLOCKED |
 |---|---|---:|---:|---:|---:|---:|
-| P0 | Foundation | 1 | 0 | 1 | 0 | 0 |
+| P0 | Foundation | 1 | 1 | 0 | 0 | 0 |
 | P2 | Database Generator | 3 | 0 | 3 | 0 | 0 |
-| P3 | Backend Generator | 6 | 0 | 5 | 1 | 0 |
-| AR | Architecture Engine and Compiler | 3 | 0 | 1 | 1 | 1 |
-| P4 | Frontend Generator | 5 | 2 | 2 | 1 | 0 |
+| P3 | Backend Generator | 6 | 0 | 6 | 0 | 0 |
+| AR | Architecture Engine and Compiler | 3 | 1 | 1 | 0 | 1 |
+| P4 | Frontend Generator | 5 | 2 | 3 | 0 | 0 |
 | P6 | Visualization | 3 | 2 | 0 | 0 | 1 |
-| P7 | Test Engine | 5 | 1 | 2 | 2 | 0 |
+| P7 | Test Engine | 5 | 1 | 3 | 1 | 0 |
 | P8 | GitHub Integration | 7 | 7 | 0 | 0 | 0 |
 | P9 | CLI, Demo, MCP and Release | 6 | 2 | 3 | 0 | 1 |
-| EX | Execution Graph Extensions | 6 | 0 | 3 | 3 | 0 |
+| EX | Execution Graph Extensions | 6 | 3 | 2 | 1 | 0 |
 | DF | Typed Flow Dataflow & Query/CRUD Codegen | 5 | 3 | 2 | 0 | 0 |
-| **Total** | | **50** | **17** | **22** | **8** | **3** |
+| **Total** | | **50** | **22** | **23** | **2** | **3** |
 
 [Architecture Engine blueprint](../docs/14-architecture-engine-blueprint.md)
 
@@ -27,7 +27,7 @@
 
 | ID | Task | Status | Gap / Notes |
 |---|---|---|---|
-| [F-06](../docs/merlin/tasks/F-06.md) | CI, logging, worker runtime | `IN_PROGRESS` | Control API POST /generation-jobs runs synchronously in-request (status immediately Completed, attemptCount=1). Async background worker runtime, lease reclaim, cancellation, retry backoff, and OpenTelemetry tracing remain unimplemented in Node.js Control API. |
+| [F-06](../docs/merlin/tasks/F-06.md) | CI, logging, worker runtime | `DONE` | Verified in worker-orchestrator-registry.test.mjs: GenerationWorker + sqlite-store.ts implement lease claim/reclaim, 409 owner/attempt fencing, bounded retry exhaustion with secret-safe diagnostics, allowlisted BusinessForge.GenerationWorker spans, shutdown Running recovery, and ?async=true job queueing. |
 
 ### P2 — Database Generator
 
@@ -35,26 +35,26 @@
 |---|---|---|---|
 | [D-02](../docs/merlin/tasks/D-02.md) | PK/FK/index/constraints generation | `IN_PROGRESS` | sql-emitter.ts emits PK/FK/CHECK/UNIQUE DDL and csharp-emitter.ts DbContext.OnModelCreating now emits HasOne/WithMany/WithOne/HasForeignKey/UsingEntity/OnDelete from relationships; real PostgreSQL constraint verification remains pending. |
 | [D-03](../docs/merlin/tasks/D-03.md) | Schema diff và migrations | `IN_PROGRESS` | ir-diff.ts generates review-only SQL DDL diff previews (upSql/downSql); real dotnet-ef incremental migrations, rollback validation, and design-time DbContext execution remain unimplemented. |
-| [D-05](../docs/merlin/tasks/D-05.md) | Migration safety/dry-run approval | `IN_PROGRESS` | publication/routes.ts enforces migrationApproved for Destructive diffs, but pg_dump/pg_restore backup verification, advisory-lock apply, and audit receipts are not implemented in Node Control API. |
+| [D-05](../docs/merlin/tasks/D-05.md) | Migration safety/dry-run approval | `IN_PROGRESS` | ir-diff.ts emits upSqlSha256/downSqlSha256 and publication/routes.ts rejects 1-byte SQL digest mismatch on publish (422 MIGRATION_SQL_DIGEST_MISMATCH); pg_dump/pg_restore verification remains open without PG. |
 
 ### P3 — Backend Generator
 
 | ID | Task | Status | Gap / Notes |
 |---|---|---|---|
-| [BE-02](../docs/merlin/tasks/BE-02.md) | CRUD commands/queries/DTOs/endpoints | `IN_PROGRESS` | csharp-emitter.ts now emits ExtractFlowInputAsync (RouteValues + Query + JSON body), parameterized EF Core Skip/Take PagedResult List and FirstOrDefaultAsync 200/404 Detail endpoints, and real Feature CRUD/Query handlers; Update/Delete mutations and real dotnet build verification remain open. |
-| [BE-03](../docs/merlin/tasks/BE-03.md) | Business action custom API/handler extension | `IN_PROGRESS` | csharp-emitter.ts & packager.ts emit I{Feature}CustomHandler interfaces and stub .custom.cs files returning input, but handlers are not wired into DI/routes and flow ExecuteStepAsync is a stub. |
-| [BE-04](../docs/merlin/tasks/BE-04.md) | Business validations và domain invariants | `IN_PROGRESS` | RuleDef simulation passes in JS, but csharp-emitter.ts stubs ValidateRule as value is not null; FluentValidation validator classes, async external rule registry, and constraint-to-domain error mapping are not emitted. |
-| [BE-05](../docs/merlin/tasks/BE-05.md) | Workflow to typed C# state transitions | `IN_PROGRESS` | csharp-emitter.ts emits Stateless StateMachine configuration, but flow stateTransition calls dummy ExecuteStepAsync stub without guards, EF Core state persistence, or concurrency checks. |
-| [BE-06](../docs/merlin/tasks/BE-06.md) | Authorization and resource scope policies | `TODO` | Control API enforces workspace RBAC, but generated .NET Web apps lack JWT bearer auth, .RequireAuthorization(), workspace claim checks, and owner predicate query filtering. |
-| [BE-07](../docs/merlin/tasks/BE-07.md) | Incremental generation, custom code ownership | `IN_PROGRESS` | planner.ts/packager.ts classify generated/custom-owned/scaffold paths, but packager.ts outputs fresh archives without on-disk incremental diff, custom source carry-forward, or overwrite protection. |
+| [BE-02](../docs/merlin/tasks/BE-02.md) | CRUD commands/queries/DTOs/endpoints | `IN_PROGRESS` | csharp-emitter.ts emits ExtractFlowInputAsync, Skip/Take PagedResult List, FirstOrDefaultAsync 200/404 Detail, and PUT/PATCH/DELETE mutations with concurrency & constraint conflict mapping; dotnet build remains open without .NET SDK. |
+| [BE-03](../docs/merlin/tasks/BE-03.md) | Business action custom API/handler extension | `IN_PROGRESS` | csharp-emitter.ts & packager.ts emit I{Feature}CustomHandler, BusinessForgeExtensionRegistry, and AddBusinessForgeServices() DI invocation in endpoints; dotnet build remains open without .NET SDK. |
+| [BE-04](../docs/merlin/tasks/BE-04.md) | Business validations và domain invariants | `IN_PROGRESS` | csharp-emitter.ts emits typed {Entity}Validator : AbstractValidator<{Entity}> classes (.WithErrorCode), switch-based ValidateRule evaluator, IValidator<T> endpoint checks, and DbUpdateException UNIQUE_CONSTRAINT_VIOLATION mapping; dotnet test remains open. |
+| [BE-05](../docs/merlin/tasks/BE-05.md) | Workflow to typed C# state transitions | `IN_PROGRESS` | csharp-emitter.ts emits Stateless PermitIf guards, transactional {Workflow}TransitionService.FireAsync with terminal/concurrency checks & outbox event write, and wires stateTransition flow nodes directly; dotnet test remains open. |
+| [BE-06](../docs/merlin/tasks/BE-06.md) | Authorization and resource scope policies | `IN_PROGRESS` | csharp-emitter.ts emits AddBusinessForgeAuthorization, .RequireAuthorization(Policy_*), ApplyWorkspaceScope<T> predicate filtering, and JWT bearer wiring; runtime .NET/PG enforcement remains open without .NET SDK. |
+| [BE-07](../docs/merlin/tasks/BE-07.md) | Incremental generation, custom code ownership | `IN_PROGRESS` | orchestrator.ts + generation-commands.ts implement disk-based incremental generate/diff/apply with inventory SHA-256 verification, atomic rollback, conflict aborts, and byte-identical custom preservation; BE-02 .NET runtime remains open. |
 
 ### AR — Architecture Engine and Compiler
 
 | ID | Task | Status | Gap / Notes |
 |---|---|---|---|
-| [AR-03](../docs/merlin/tasks/AR-03.md) | OSS-first generator adapter registry and orchestration | `IN_PROGRESS` | Deterministic TS emitter pipeline runs in-process, but pluggable external tool adapters (dotnet, dotnet-ef, nswag, Scriban) and worker-driven stage orchestration remain unimplemented. |
+| [AR-03](../docs/merlin/tasks/AR-03.md) | OSS-first generator adapter registry and orchestration | `DONE` | Verified in worker-orchestrator-registry.test.mjs: backend/compiler/orchestrator.ts implements exact (adapterId, adapterVersion) GeneratorAdapterRegistry, SPDX OSS license policy, topological DAG execution with atomic rollback & custom-owned preservation, allowlisted ProcessRunner, and default emitters passing CRM zero-diff rerun. |
 | [AR-04](../docs/merlin/tasks/AR-04.md) | Architecture conformance and generated-project validation | `BLOCKED` | checkConformance validates manifest/profile rules (with ARCH-001..003 & ARCH-007 hardcoded true). Real dotnet build -c Release and MSBuild/Roslyn conformance validation are blocked without .NET SDK in this container. |
-| [AR-05](../docs/merlin/tasks/AR-05.md) | Connect application-generation pipeline to GenerationWorker | `TODO` | POST /generation-jobs runs synchronously in-request without background worker, lease fencing, Release build receipt, or conformance quality gate enforcement. |
+| [AR-05](../docs/merlin/tasks/AR-05.md) | Connect application-generation pipeline to GenerationWorker | `IN_PROGRESS` | BusinessApplicationGenerationExecutor wired into GenerationWorker & POST /generation-jobs with fail-closed conformance, isolated per-attempt staging, pinned manifest/profile/settings snapshots, zip/build/architecture/test/result reports across CRM/HRM/Inventory; dotnet Release build remains open without .NET SDK. |
 
 ### P4 — Frontend Generator
 
@@ -62,9 +62,9 @@
 |---|---|---|---|
 | [FE-01](../docs/merlin/tasks/FE-01.md) | React template with routing and layouts | `DONE` | Verified in frontend-visualization.test.mjs: frontend-emitter.ts emits AppShell.tsx (session check, returnUrl preservation across SignIn deep links, responsive nav drawer + focus return, 403/404 handling) and buildRoutes/matchRoute with :id deep links and collision detection. |
 | [FE-02](../docs/merlin/tasks/FE-02.md) | OpenAPI TypeScript client generation | `IN_PROGRESS` | frontend-emitter.ts emits OpenAPI 3.0 components.schemas & path/query parameters and typed ApiClient with single-flight 401 refresh + retry, ProblemDetails parsing, AbortError handling, and buildUrl interpolation (verified in frontend-visualization.test.mjs); NSwag/.NET BE-02 dependency remains open without .NET SDK. |
-| [FE-03](../docs/merlin/tasks/FE-03.md) | CRUD List/Create/Edit/Detail templates | `IN_PROGRESS` | frontend-emitter.ts emits interactive {Entity}ListPage, {Entity}DetailPage (loading/404), {Entity}CreateForm, and {Entity}EditForm (409 conflict draft preservation + double-submit guard) wired into App.tsx, and standalone frontend passes tsc --noEmit + vite build. Remains IN_PROGRESS pending FE-02 (.NET BE-02) and lookup FK selector UI. |
+| [FE-03](../docs/merlin/tasks/FE-03.md) | CRUD List/Create/Edit/Detail templates | `IN_PROGRESS` | frontend-emitter.ts emits buildFieldView, encodeWritableDraft (nullable FK -> null), lookup/enum/decimal inputs, per-field ProblemDetails alerts, 409 draft preservation, and List/Detail/Create/Edit pages passing strict tsc + vite build; FE-02 (.NET BE-02) dependency remains open. |
 | [FE-04](../docs/merlin/tasks/FE-04.md) | Role-based navigation and workflow actions | `DONE` | Verified in frontend-visualization.test.mjs: PermissionActions.tsx and CRUD pages provide visibleResources filtering, Create/Edit/Delete capability gating, inline React workflow confirmation, double-submit locking, 403 refresh, and 409 conflict reload. |
-| [FE-05](../docs/merlin/tasks/FE-05.md) | Custom UI extensions, regenerate protection | `TODO` | frontend-emitter.ts emits only placeholder comment // <businessforge-custom-slot>; UI custom slot registry and safe regeneration preservation remain unimplemented. |
+| [FE-05](../docs/merlin/tasks/FE-05.md) | Custom UI extensions, regenerate protection | `IN_PROGRESS` | frontend-emitter.ts emits extensionRegistry.ts (ExtensionSlotBoundary, validateExtensions) and custom-owned overrides.ts wired into Entity pages, preserving custom bytes across regen and passing Vite + strict tsc; FE-03/FE-02 .NET dependency remains open. |
 
 ### P6 — Visualization
 
@@ -78,11 +78,11 @@
 
 | ID | Task | Status | Gap / Notes |
 |---|---|---|---|
-| [T-02](../docs/merlin/tasks/T-02.md) | Generate NUnit domain/unit tests | `IN_PROGRESS` | tests-emitter.ts emits NUnit [Test] skeletons whose bodies contain only Assert.Pass(); generated acceptance tests do not exercise real C# validators/handlers or run via dotnet test. |
-| [T-03](../docs/merlin/tasks/T-03.md) | Testcontainers PostgreSQL integration | `TODO` | tests-emitter.ts emits a single Assert.Pass() placeholder; real PostgreSqlBuilder integration, migration/rollback, and tenant concurrency tests remain unimplemented (no Docker/.NET in container). |
-| [T-04](../docs/merlin/tasks/T-04.md) | Playwright end-to-end tests | `TODO` | tests-emitter.ts emits minimal visibility assertions only; full login/CRUD/RBAC Playwright journeys and @playwright/test execution are not configured. |
+| [T-02](../docs/merlin/tasks/T-02.md) | Generate NUnit domain/unit tests | `IN_PROGRESS` | tests-emitter.ts emits real NUnit validator and StateMachine assertions (no Assert.Pass() stubs); dotnet test execution remains open without .NET SDK. |
+| [T-03](../docs/merlin/tasks/T-03.md) | Testcontainers PostgreSQL integration | `TODO` | tests-emitter.ts emits ScheduledJobDispatcher PostgreSqlBuilder integration C# test code, but container execution and migration rollback remain unverified without Docker/.NET. |
+| [T-04](../docs/merlin/tasks/T-04.md) | Playwright end-to-end tests | `IN_PROGRESS` | tests-emitter.ts emits full Playwright journeys (returnUrl sign-in, list/create/RBAC actions); @playwright/test execution against running .NET host remains open without .NET SDK/Playwright browsers. |
 | [T-05](../docs/merlin/tasks/T-05.md) | Test profile switching and quality gates | `DONE` | Verified in test-gates-github.test.mjs: backend/compiler/test-profile-runner.ts, cli.ts --profile, POST /api/projects/:id/test-profiles/run, and TestPublishView implement profile switching, capability checks, fail-closed missing-Docker release gates, and AbortSignal cancellation partial GateReports. |
-| [T-06](../docs/merlin/tasks/T-06.md) | Regression, concurrency and regen tests | `IN_PROGRESS` | Platform JS/TS test suite passes (51/51 in npm test covering compiler, RBAC, SQLite persistence, dataflow query/detail, HTTP/stdio MCP, FE-01/FE-02/FE-04, V-02, V-05, T-05, and G-01..G-07), but generated C# concurrency, idempotency, and incremental regeneration regression suites remain unimplemented. |
+| [T-06](../docs/merlin/tasks/T-06.md) | Regression, concurrency and regen tests | `IN_PROGRESS` | Platform JS/TS test suite passes (60/60 in npm test covering compiler, RBAC, SQLite persistence, dataflow, MCP, AR-05 worker pipeline, BE-02..07, FE-01..05, V-02, V-05, T-02/04/05, G-01..07, C-01..03, EX-01/03..06, D-05, F-06); generated .NET/Testcontainers concurrency remains open without .NET/Docker. |
 
 ### P8 — GitHub Integration
 
@@ -101,8 +101,8 @@
 | ID | Task | Status | Gap / Notes |
 |---|---|---|---|
 | [C-01](../docs/merlin/tasks/C-01.md) | CLI create/import multiple projects | `DONE` | Verified in cli-mcp-frontend.test.mjs: backend/cli/project-commands.ts and cli.ts implement projects list, projects create (slug validation + exclusive wx write + conflict rejection), and projects import (read-only C#/TS/OpenAPI/manifest analysis, ImportPlan preview, --apply exclusive write). |
-| [C-02](../docs/merlin/tasks/C-02.md) | CLI generate/diff/apply | `IN_PROGRESS` | cli.ts codegen writes flat .txt files instead of full buildStandaloneAppFiles layout; apply with source-inventory SHA-256 verification and overwrite protection is unimplemented. |
-| [C-03](../docs/merlin/tasks/C-03.md) | CLI build and test | `IN_PROGRESS` | cli.ts test runs JS runTestSuite only; real .NET Release build, generated frontend build, and generated test execution remain unimplemented. |
+| [C-02](../docs/merlin/tasks/C-02.md) | CLI generate/diff/apply | `IN_PROGRESS` | generation-commands.ts + cli.ts implement standalone generate, read-only diff --changeset, conflict-checked atomic apply with zero partial writes, custom-owned preservation, and isolated CRM/HRM outputs; BE-02 .NET runtime remains open without .NET SDK. |
+| [C-03](../docs/merlin/tasks/C-03.md) | CLI build and test | `IN_PROGRESS` | cli.ts build/test execute conformance, strict generated frontend tsc + Vite builds via space-safe ProcessRunner, and fail-closed TestProfileRunner suites; .NET Release compilation remains open without .NET SDK. |
 | [C-04](../docs/merlin/tasks/C-04.md) | Aspire demo, seed and artifacts | `IN_PROGRESS` | packager.ts generates docker-compose.yml and Dockerfile (no Aspire AppHost), and live multi-app isolated demo execution is unverified. |
 | [C-05](../docs/merlin/tasks/C-05.md) | MacbookLocal MCP adapter | `DONE` | Verified in dataflow-mcp.test.mjs & cli-mcp-frontend.test.mjs: MCP 2024-11-05 JSON-RPC 2.0 server in backend/mcp/mcp-service.ts provides 15 tools (including describe_project, create_job with idempotencyKey replay/conflict, and get_job), workspace isolation, RBAC enforcement, HTTP POST /api/mcp, stdio CLI (npm run mcp), and Studio MCP Console. |
 | [C-06](../docs/merlin/tasks/C-06.md) | Acceptance tests across CRM, Inventory, HRM and release | `BLOCKED` | JS compiler suites pass across CRM/HRM/Inventory, but full Release acceptance from exported standalone apps is blocked on .NET SDK, BE-02, and T-02..T-04. |
@@ -111,12 +111,12 @@
 
 | ID | Task | Status | Gap / Notes |
 |---|---|---|---|
-| [EX-01](../docs/merlin/tasks/EX-01.md) | Reusable feature/method registry | `IN_PROGRESS` | graph-simulator.ts lists reusable features/queries, and validator.ts now emits FLOW_SIGNATURE_MISMATCH checks for call-feature Guid/uuid arguments; C# FeatureMethodRegistry DI emission remains open. |
-| [EX-03](../docs/merlin/tasks/EX-03.md) | Async/await/parallel C# mapping | `IN_PROGRESS` | csharp-emitter.ts emits only // Parallel Fork comment and continues sequentially; real Task.WhenAll async fan-out/join C# emission remains unimplemented. |
-| [EX-04](../docs/merlin/tasks/EX-04.md) | Durable background jobs and scheduling | `TODO` | csharp-emitter.ts emits ExecuteStepAsync("background", ...) stub; Quartz.NET scheduling, BackgroundService workers, and transactional outbox execution are unimplemented. |
-| [EX-05](../docs/merlin/tasks/EX-05.md) | Typed external API client/resilience policies | `TODO` | csharp-emitter.ts emits ExecuteStepAsync("external-api", ...) stub; typed HttpClient, Microsoft.Extensions.Http.Resilience policies, and idempotency checks are unimplemented. |
-| [EX-06](../docs/merlin/tasks/EX-06.md) | Custom handler/validator registry | `IN_PROGRESS` | Emits I{Feature}CustomHandler interfaces only; DI AddScoped handler registry resolution, exclusive slot conflict checks, and async validator execution remain unimplemented. |
-| [EX-07](../docs/merlin/tasks/EX-07.md) | Outbox/idempotency/execution trace tests | `TODO` | tests-emitter.ts emits Assert.Pass() placeholder; transactional outbox rollback and idempotent delivery verification tests remain unimplemented. |
+| [EX-01](../docs/merlin/tasks/EX-01.md) | Reusable feature/method registry | `DONE` | Verified in worker-orchestrator-registry.test.mjs: backend/compiler/feature-registry.ts implements immutable FeatureMethodRegistry.Build/Resolve with stable ID@version indexing, Guid/uuid vs string pre-emit signature validation, scope/lifetime checks, and DI registry emission in csharp-emitter.ts. |
+| [EX-03](../docs/merlin/tasks/EX-03.md) | Async/await/parallel C# mapping | `DONE` | Verified in worker-orchestrator-registry.test.mjs: backend/compiler/async-pipeline.ts partitions bounded concurrent reads before sequential DbContext saves and csharp-emitter.ts emits SemaphoreSlim + ConcurrentDictionary nodeId-keyed Task.WhenAll handlers with cancellation checks. |
+| [EX-04](../docs/merlin/tasks/EX-04.md) | Durable background jobs and scheduling | `IN_PROGRESS` | csharp-emitter.ts emits DomainOutboxJob entity, ScheduledJobDispatcher.EnqueueAsync (SHA-256 idempotency key), and DomainJobWorkerService : BackgroundService wired to background flow nodes; .NET runtime execution remains open without .NET SDK. |
+| [EX-05](../docs/merlin/tasks/EX-05.md) | Typed external API client/resilience policies | `IN_PROGRESS` | csharp-emitter.ts emits ITypedExternalApiClient + ResilientExternalApiClient with AddStandardResilienceHandler(), idempotency enforcement, IConfiguration secret lookup, CancellationToken, and external-api node wiring; .NET runtime execution remains open. |
+| [EX-06](../docs/merlin/tasks/EX-06.md) | Custom handler/validator registry | `DONE` | Verified in worker-orchestrator-registry.test.mjs: backend/compiler/extension-registry.ts enforces single-owner exclusive slots & pre-side-effect validator short-circuiting, csharp-emitter.ts emits RegisterExclusive + Add{Feature}Handler helpers, and GenerationOrchestrator preserves custom-owned files. |
+| [EX-07](../docs/merlin/tasks/EX-07.md) | Outbox/idempotency/execution trace tests | `TODO` | tests-emitter.ts emits ScheduledJobDispatcher outbox test code; transactional outbox rollback and idempotent delivery verification remain unverified without .NET/Testcontainers. |
 
 ### DF — Typed Flow Dataflow & Query/CRUD Codegen
 

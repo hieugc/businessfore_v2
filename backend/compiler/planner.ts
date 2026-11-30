@@ -148,7 +148,9 @@ export function buildSourceTreePreview(
       { path: `frontend/src/App.tsx`, layer: 'Frontend', ownership: 'scaffold', description: 'Generated CRUD & Flow execution shell' },
       { path: `frontend/src/generated/${slug}.generated.ts`, layer: 'Frontend', ownership: 'generated', description: 'TypeScript domain interfaces' },
       { path: `frontend/src/generated/${slug}.client.ts`, layer: 'Frontend', ownership: 'generated', description: 'Typed OpenAPI HTTP client' },
-      { path: `frontend/src/generated/${slug}.resources.ts`, layer: 'Frontend', ownership: 'generated', description: 'Refine MIT resource catalog' },
+      { path: `frontend/src/generated/${slug}.resources.ts`, layer: 'Frontend', ownership: 'generated', description: 'Refine MIT resource catalog & field specs' },
+      { path: `frontend/src/generated/extensionRegistry.ts`, layer: 'Frontend', ownership: 'generated', description: 'Typed custom UI extension slot registry & error boundary' },
+      { path: `frontend/src/custom/overrides.ts`, layer: 'Frontend', ownership: 'custom-owned', description: 'User-owned custom UI component overrides (preserved on regen)' },
       { path: `frontend/src/generated/${slug}.pages.tsx`, layer: 'Frontend', ownership: 'generated', description: 'Entity CRUD & Flow runner views' },
       { path: `frontend/tests/${slug}.e2e.spec.ts`, layer: 'Tests', ownership: 'generated', description: 'Playwright end-to-end journey spec' }
     );

@@ -24,6 +24,14 @@ import {
   MCP_TOOLS,
 } from './backend/mcp/mcp-service.ts';
 import { createProjectManifest, importProjectSource } from './backend/cli/project-commands.ts';
+import {
+  applyChangeSet,
+  buildGeneratedProject,
+  CliGenerationConflictError,
+  diffProjectAgainstDir,
+  generateProjectToDir,
+  type ChangeSetArtifact,
+} from './backend/cli/generation-commands.ts';
 
 const root = import.meta.dirname || process.cwd();
 const projectsDir = path.join(root, 'business', 'projects');
@@ -155,8 +163,11 @@ async function main() {
         '  plan <slug>                   Compile deterministic GenerationPlan DAG',
         '  conformance <slug>            Evaluate architecture & OSS license conformance',
         '  graph <slug>                  Analyze feature execution graph & cycles',
-        '  codegen <slug> [outDir]       Emit generated SQL, C#, OpenAPI, TypeScript, Refine, Tests',
-        '  diff <fromSlug> <toSlug>      Diff two project manifests & check SQL migration safety',
+        '  codegen <slug> [outDir]       Emit flat generated artifacts',
+        '  generate <slug> --out <dir>   Generate full standalone app with ownership inventory',
+        '  diff <from> <to>              Schema diff two slugs, OR --out <dir> [--changeset <f>]',
+        '  apply --changeset <f>         Apply verified changeset atomically with conflict check',
+        '  build <slug> --out <dir>      Generate and run space-safe frontend build & conformance',
         '  test [slug] [--profile P]     Run acceptance or profile gate suite (unit|integration|e2e|regression|release)',
         '  mcp [--stdio]                 Print MCP tool manifest JSON or start stdio JSON-RPC 2.0 server',
       ].join('\n')
@@ -310,9 +321,110 @@ async function main() {
       }
       return;
     }
+    case 'generate': {
+      const subArgs = argv.slice(1);
+      const pos = positionalArgs(subArgs);
+      const slug = pos[0];
+      const targetOut = readFlag(subArgs, '--out') || pos[1];
+      if (!slug || !targetOut) throw new Error('Usage: generate <slug> --out <dir> [--projects-dir <dir>]');
+      const customProjDir = readFlag(subArgs, '--projects-dir');
+      const manifest = customProjDir
+        ? (JSON.parse(fs.readFileSync(path.join(path.resolve(customProjDir), `${slug}.json`), 'utf8')) as BusinessManifest)
+        : loadManifest(slug);
+      const res = await generateProjectToDir({
+        manifest,
+        profile,
+        settings: DEFAULT_SETTINGS,
+        fixtures: loadFixture(slug),
+        outDir: path.resolve(targetOut),
+      });
+      console.log(JSON.stringify(res, null, 2));
+      return;
+    }
     case 'diff': {
+      const subArgs = argv.slice(1);
+      const outDir = readFlag(subArgs, '--out') || readFlag(subArgs, '--target');
+      if (outDir) {
+        const pos = positionalArgs(subArgs);
+        const slug = pos[0];
+        if (!slug) throw new Error('Usage: diff <slug> --out <dir> [--changeset <file>] [--projects-dir <dir>]');
+        const customProjDir = readFlag(subArgs, '--projects-dir');
+        const manifest = customProjDir
+          ? (JSON.parse(fs.readFileSync(path.join(path.resolve(customProjDir), `${slug}.json`), 'utf8')) as BusinessManifest)
+          : loadManifest(slug);
+        const cs = await diffProjectAgainstDir({
+          manifest,
+          profile,
+          settings: DEFAULT_SETTINGS,
+          fixtures: loadFixture(slug),
+          outDir: path.resolve(outDir),
+          changeSetOutPath: readFlag(subArgs, '--changeset'),
+        });
+        console.log(
+          JSON.stringify(
+            {
+              changeSetId: cs.changeSetId,
+              project: cs.project,
+              targetDir: cs.targetDir,
+              manifestSha256: cs.manifestSha256,
+              baseInventoryDigest: cs.baseInventoryDigest,
+              counts: cs.counts,
+              entries: cs.entries.map(({ relativePath, action, ownership }) => ({ relativePath, action, ownership })),
+            },
+            null,
+            2
+          )
+        );
+        return;
+      }
       if (!arg1 || !arg2) throw new Error('Usage: diff <fromSlug> <toSlug>');
       console.log(JSON.stringify(diffManifests(loadManifest(arg1), loadManifest(arg2)), null, 2));
+      return;
+    }
+    case 'apply': {
+      const subArgs = argv.slice(1);
+      const csPath = readFlag(subArgs, '--changeset') || positionalArgs(subArgs)[0];
+      if (!csPath) throw new Error('Usage: apply --changeset <file> [--out <dir>] [--projects-dir <dir>]');
+      const cs = JSON.parse(fs.readFileSync(path.resolve(csPath), 'utf8')) as ChangeSetArtifact;
+      const customProjDir = readFlag(subArgs, '--projects-dir');
+      const currentManifest = customProjDir
+        ? (JSON.parse(fs.readFileSync(path.join(path.resolve(customProjDir), `${cs.project}.json`), 'utf8')) as BusinessManifest)
+        : fs.existsSync(path.join(projectsDir, `${cs.project}.json`))
+        ? loadManifest(cs.project)
+        : undefined;
+      try {
+        const res = await applyChangeSet({
+          changeSet: cs,
+          currentManifest,
+          outDir: readFlag(subArgs, '--out'),
+        });
+        console.log(JSON.stringify(res, null, 2));
+      } catch (err) {
+        if (err instanceof CliGenerationConflictError) {
+          console.error(JSON.stringify({ code: err.code, conflicts: err.conflicts, message: err.message }, null, 2));
+          process.exitCode = 1;
+          return;
+        }
+        throw err;
+      }
+      return;
+    }
+    case 'build': {
+      const subArgs = argv.slice(1);
+      const pos = positionalArgs(subArgs);
+      const slug = pos[0];
+      const outDir = readFlag(subArgs, '--out') || pos[1];
+      if (!slug || !outDir) throw new Error('Usage: build <slug> --out <dir>');
+      const res = await buildGeneratedProject({
+        manifest: loadManifest(slug),
+        profile,
+        settings: DEFAULT_SETTINGS,
+        fixtures: loadFixture(slug),
+        outDir: path.resolve(outDir),
+        workspaceRoot: root,
+      });
+      console.log(JSON.stringify(res, null, 2));
+      if (!res.ok) process.exitCode = 1;
       return;
     }
     case 'test': {
