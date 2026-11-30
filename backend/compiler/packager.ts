@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { toPascal, toSnake } from '../shared/hash.ts';
+import { sha256Hex, toPascal, toSnake } from '../shared/hash.ts';
 import type { ArchitectureProfile, BusinessManifest, FixtureFile, ProjectSettings } from './contracts.ts';
 import { emitCsharpArtifacts, emitRunnableCsharpProjectFiles } from './emitters/csharp-emitter.ts';
 import { emitElsaArtifacts } from './emitters/elsa-emitter.ts';
@@ -10,6 +10,24 @@ import { compileBusinessIr } from './ir-diff.ts';
 import { buildSourceTreePreview, checkConformance, compileGenerationPlan } from './planner.ts';
 
 const DETERMINISTIC_ZIP_DATE = new Date('2026-01-01T00:00:00.000Z');
+
+export interface IsolatedDemoPorts {
+  apiPort: number;
+  frontendPort: number;
+  dbPort: number;
+  aspireDashboardPort: number;
+}
+
+export function deriveIsolatedDemoPorts(slug: string): IsolatedDemoPorts {
+  const hashInt = Number.parseInt(sha256Hex(slug).slice(0, 6), 16);
+  const offset = hashInt % 2000;
+  return {
+    apiPort: 18000 + offset,
+    frontendPort: 15000 + offset,
+    dbPort: 25432 + offset,
+    aspireDashboardPort: 28888 + offset,
+  };
+}
 
 function buildDockerfile(prefix: string, slug: string, settings: ProjectSettings): string {
   const lines = [
@@ -65,56 +83,221 @@ function buildDockerfile(prefix: string, slug: string, settings: ProjectSettings
   return lines.join('\n') + '\n';
 }
 
-function buildDockerCompose(slug: string, settings: ProjectSettings): string {
+export function buildDockerCompose(
+  slug: string,
+  settings: ProjectSettings,
+  ports: IsolatedDemoPorts = deriveIsolatedDemoPorts(slug)
+): string {
+  const apiService = `${slug}-api`;
+  const dbServiceName = `${slug}-db`;
+  const volumeName = `${slug}_pgdata`;
+  const envPrefix = toSnake(slug).toUpperCase();
+
   const dbService =
     settings.databaseProvider === 'PostgreSQL'
       ? [
-          '  postgres:',
+          `  ${dbServiceName}:`,
           '    image: postgres:16-alpine',
           '    environment:',
           `      POSTGRES_DB: ${slug}`,
           '      POSTGRES_USER: postgres',
           '      POSTGRES_PASSWORD: postgres',
           '    ports:',
-          '      - "5432:5432"',
+          `      - "\${${envPrefix}_DB_PORT:-${ports.dbPort}}:5432"`,
+          '    healthcheck:',
+          `      test: ["CMD-SHELL", "pg_isready -U postgres -d ${slug}"]`,
+          '      interval: 5s',
+          '      timeout: 5s',
+          '      retries: 10',
           '    volumes:',
+          `      - ${volumeName}:/var/lib/postgresql/data`,
           `      - ./database/${slug}.schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro`,
           `      - ./database/${slug}.seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro`,
         ]
       : settings.databaseProvider === 'SqlServer'
       ? [
-          '  sqlserver:',
+          `  ${dbServiceName}:`,
           '    image: mcr.microsoft.com/mssql/server:2022-latest',
           '    environment:',
           '      ACCEPT_EULA: "Y"',
           '      MSSQL_SA_PASSWORD: "Your_strong_Password123!"',
           '    ports:',
-          '      - "1433:1433"',
+          `      - "\${${envPrefix}_DB_PORT:-${ports.dbPort}}:1433"`,
+          '    volumes:',
+          `      - ${volumeName}:/var/opt/mssql`,
         ]
       : [
           '  # SQLite runs embedded using ./database/' + slug + '.db',
         ];
 
   const appLines: string[] = [
+    `name: businessforge-${slug}`,
     'services:',
-    '  app:',
+    `  ${apiService}:`,
     '    build:',
     '      context: .',
     '      dockerfile: Dockerfile',
     '    ports:',
-    '      - "8080:8080"',
+    `      - "\${${envPrefix}_API_PORT:-${ports.apiPort}}:8080"`,
   ];
 
   if (settings.databaseProvider === 'PostgreSQL') {
     appLines.push(
       '    environment:',
-      `      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${slug};Username=postgres;Password=postgres"`,
+      `      BusinessForge__Project: "${slug}"`,
+      `      ConnectionStrings__DefaultConnection: "Host=${dbServiceName};Port=5432;Database=${slug};Username=postgres;Password=postgres"`,
       '    depends_on:',
-      '      - postgres'
+      `      ${dbServiceName}:`,
+      '        condition: service_healthy'
+    );
+  } else if (settings.databaseProvider === 'SqlServer') {
+    appLines.push(
+      '    environment:',
+      `      BusinessForge__Project: "${slug}"`,
+      `      ConnectionStrings__DefaultConnection: "Server=${dbServiceName},1433;Database=${slug};User Id=sa;Password=Your_strong_Password123!;TrustServerCertificate=True"`,
+      '    depends_on:',
+      `      - ${dbServiceName}`
+    );
+  } else {
+    appLines.push(
+      '    environment:',
+      `      BusinessForge__Project: "${slug}"`,
+      `      ConnectionStrings__DefaultConnection: "Data Source=/app/database/${slug}.db"`
     );
   }
 
-  return [...appLines, ...dbService].join('\n') + '\n';
+  const volumeBlock =
+    settings.databaseProvider === 'PostgreSQL' || settings.databaseProvider === 'SqlServer'
+      ? ['', 'volumes:', `  ${volumeName}:`]
+      : [];
+
+  return [...appLines, ...dbService, ...volumeBlock].join('\n') + '\n';
+}
+
+export function buildAspireAppHostFiles(
+  manifest: BusinessManifest,
+  profile: ArchitectureProfile,
+  settings: ProjectSettings,
+  ports: IsolatedDemoPorts = deriveIsolatedDemoPorts(manifest.project)
+): Record<string, string> {
+  if (!settings.generateBackend) return {};
+  const slug = manifest.project;
+  const prefix = toPascal(slug);
+  const pgRes = `${slug}-pg`;
+  const dbRes = `${slug}-db`;
+  const apiRes = `${slug}-api`;
+  const uiRes = `${slug}-ui`;
+  const safeVar = toSnake(slug).replace(/[^a-z0-9_]/g, '_') || 'app';
+
+  const dbPackageRef =
+    settings.databaseProvider === 'SqlServer'
+      ? '    <PackageReference Include="Aspire.Hosting.SqlServer" Version="9.0.0" />'
+      : '    <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="9.0.0" />';
+
+  const csproj = [
+    '<Project Sdk="Microsoft.NET.Sdk">',
+    '  <Sdk Name="Aspire.AppHost.Sdk" Version="9.0.0" />',
+    '  <PropertyGroup>',
+    '    <OutputType>Exe</OutputType>',
+    '    <TargetFramework>net9.0</TargetFramework>',
+    '    <ImplicitUsings>enable</ImplicitUsings>',
+    '    <Nullable>enable</Nullable>',
+    `    <UserSecretsId>businessforge-${slug}-apphost</UserSecretsId>`,
+    '  </PropertyGroup>',
+    '  <ItemGroup>',
+    '    <PackageReference Include="Aspire.Hosting.AppHost" Version="9.0.0" />',
+    dbPackageRef,
+    ...(settings.generateFrontend
+      ? ['    <PackageReference Include="Aspire.Hosting.NodeJs" Version="9.0.0" />']
+      : []),
+    `    <ProjectReference Include="..\\${prefix}.Web\\${prefix}.Web.csproj" IsAspireProjectResource="true" />`,
+    '  </ItemGroup>',
+    '</Project>',
+    '',
+  ].join('\n');
+
+  const programLines = [
+    `// <auto-generated> BusinessForge .NET Aspire AppHost (${slug} / ${profile.id}@${profile.version}) </auto-generated>`,
+    'using Aspire.Hosting;',
+    '',
+    'var builder = DistributedApplication.CreateBuilder(args);',
+    `var dbMode = builder.Configuration["BusinessForge:DbMode"] ?? Environment.GetEnvironmentVariable("BUSINESSFORGE_DB_MODE") ?? "preserve";`,
+    'var isReset = string.Equals(dbMode, "reset", StringComparison.OrdinalIgnoreCase);',
+    'var dbLifetime = isReset ? ContainerLifetime.Session : ContainerLifetime.Persistent;',
+    '',
+  ];
+
+  if (settings.databaseProvider === 'PostgreSQL') {
+    programLines.push(
+      `var ${safeVar}Pg = builder.AddPostgres("${pgRes}", port: ${ports.dbPort})`,
+      '    .WithLifetime(dbLifetime)',
+      `    .WithDataVolume("${slug}-pgdata")`,
+      `    .WithBindMount("../../database/${slug}.schema.sql", "/docker-entrypoint-initdb.d/01-schema.sql", isReadOnly: true)`,
+      `    .WithBindMount("../../database/${slug}.seed.sql", "/docker-entrypoint-initdb.d/02-seed.sql", isReadOnly: true);`,
+      `var ${safeVar}Db = ${safeVar}Pg.AddDatabase("${dbRes}", "${slug}");`,
+      ''
+    );
+  } else if (settings.databaseProvider === 'SqlServer') {
+    programLines.push(
+      `var ${safeVar}Sql = builder.AddSqlServer("${slug}-sql", port: ${ports.dbPort})`,
+      '    .WithLifetime(dbLifetime)',
+      `    .WithDataVolume("${slug}-sqldata");`,
+      `var ${safeVar}Db = ${safeVar}Sql.AddDatabase("${dbRes}", "${slug}");`,
+      ''
+    );
+  }
+
+  programLines.push(
+    `var ${safeVar}Api = builder.AddProject<Projects.${prefix}_Web>("${apiRes}")`,
+    ...(settings.databaseProvider === 'PostgreSQL' || settings.databaseProvider === 'SqlServer'
+      ? [`    .WithReference(${safeVar}Db)`, `    .WaitFor(${safeVar}Db)`]
+      : [`    .WithEnvironment("ConnectionStrings__DefaultConnection", "Data Source=../../database/${slug}.db")`]),
+    `    .WithEnvironment("BusinessForge__Project", "${slug}")`,
+    `    .WithEnvironment("BusinessForge__DbMode", dbMode)`,
+    `    .WithHttpEndpoint(port: ${ports.apiPort}, name: "http")`,
+    '    .WithExternalHttpEndpoints();',
+    ''
+  );
+
+  if (settings.generateFrontend) {
+    programLines.push(
+      `builder.AddNpmApp("${uiRes}", "../../frontend", "dev")`,
+      `    .WithReference(${safeVar}Api)`,
+      `    .WaitFor(${safeVar}Api)`,
+      `    .WithEnvironment("VITE_API_BASE_URL", ${safeVar}Api.GetEndpoint("http"))`,
+      `    .WithHttpEndpoint(port: ${ports.frontendPort}, env: "PORT")`,
+      '    .WithExternalHttpEndpoints();',
+      ''
+    );
+  }
+
+  programLines.push('builder.Build().Run();', '');
+
+  const appSettings = JSON.stringify(
+    {
+      Logging: {
+        LogLevel: {
+          Default: 'Information',
+          'Microsoft.AspNetCore': 'Warning',
+          'Aspire.Hosting.Dcp': 'Warning',
+        },
+      },
+      BusinessForge: {
+        Project: slug,
+        Profile: `${profile.id}@${profile.version}`,
+        DbMode: 'preserve',
+        Ports: ports,
+      },
+    },
+    null,
+    2
+  );
+
+  return {
+    [`backend/src/${prefix}.AppHost/${prefix}.AppHost.csproj`]: csproj,
+    [`backend/src/${prefix}.AppHost/Program.cs`]: programLines.join('\n'),
+    [`backend/src/${prefix}.AppHost/appsettings.json`]: appSettings + '\n',
+  };
 }
 
 function buildCiWorkflow(prefix: string, settings: ProjectSettings): string {
@@ -164,7 +347,8 @@ function buildReadme(
   profile: ArchitectureProfile,
   settings: ProjectSettings,
   irDigest: string,
-  planDigest: string
+  planDigest: string,
+  ports: IsolatedDemoPorts = deriveIsolatedDemoPorts(manifest.project)
 ): string {
   const prefix = toPascal(manifest.project);
   const slug = manifest.project;
@@ -180,19 +364,29 @@ function buildReadme(
     `- **Code Organization**: ${profile.codeOrganization}`,
     `- **Domain Model**: ${profile.domainModel}`,
     `- **Database Provider**: ${settings.databaseProvider}`,
+    `- **Isolated Host Ports**: API \`${ports.apiPort}\`, Frontend \`${ports.frontendPort}\`, DB \`${ports.dbPort}\``,
     `- **Business IR Digest**: \`${irDigest}\``,
     `- **Generation Plan Digest**: \`${planDigest}\``,
     '',
     '## Quickstart',
     '',
-    '### Docker Stack',
+    '### Isolated Docker Stack',
     '```bash',
-    'docker compose up --build',
+    `docker compose -p businessforge-${slug} up --build`,
+    `# Preserve volume on stop: docker compose -p businessforge-${slug} down`,
+    `# Reset volume on stop:    docker compose -p businessforge-${slug} down -v`,
     '```',
     '',
     ...(settings.generateBackend
       ? [
-          '### .NET Backend',
+          '### .NET Aspire AppHost (Postgres + API + UI)',
+          '```bash',
+          `dotnet run --project backend/src/${prefix}.AppHost/${prefix}.AppHost.csproj`,
+          `# Reset DB container lifetime across restarts:`,
+          `BUSINESSFORGE_DB_MODE=reset dotnet run --project backend/src/${prefix}.AppHost/${prefix}.AppHost.csproj`,
+          '```',
+          '',
+          '### .NET Backend Direct Run & Test',
           '```bash',
           `dotnet restore backend/src/${prefix}.Web/${prefix}.Web.csproj`,
           `dotnet run --project backend/src/${prefix}.Web/${prefix}.Web.csproj`,
@@ -219,6 +413,24 @@ function buildReadme(
     `- \`reports/business-ir.json\`, \`reports/generation-plan.json\`, \`reports/conformance-report.json\``,
     '',
   ].join('\n');
+}
+
+export function buildDeploymentScaffoldFiles(
+  manifest: BusinessManifest,
+  profile: ArchitectureProfile,
+  settings: ProjectSettings,
+  irDigest: string,
+  planDigest: string
+): Record<string, string> {
+  const slug = manifest.project;
+  const prefix = toPascal(slug);
+  const ports = deriveIsolatedDemoPorts(slug);
+  return {
+    Dockerfile: buildDockerfile(prefix, slug, settings),
+    'docker-compose.yml': buildDockerCompose(slug, settings, ports),
+    '.github/workflows/ci.yml': buildCiWorkflow(prefix, settings),
+    'README.md': buildReadme(manifest, profile, settings, irDigest, planDigest, ports),
+  };
 }
 
 export function buildStandaloneAppFiles(
@@ -255,17 +467,24 @@ export function buildStandaloneAppFiles(
     const domainFile =
       profile.applicationArchitecture === 'Hexagonal'
         ? `backend/src/${prefix}.Domain/Entities/${slug}.g.cs`
+        : profile.applicationArchitecture === 'Onion'
+        ? `backend/src/${prefix}.Domain/Core/${slug}.g.cs`
         : `backend/src/${prefix}.Domain/${slug}.g.cs`;
     const dbContextFile =
       profile.applicationArchitecture === 'Hexagonal'
         ? `backend/src/${prefix}.Infrastructure/Adapters/${slug}DbContext.g.cs`
+        : profile.applicationArchitecture === 'Onion'
+        ? `backend/src/${prefix}.Infrastructure/Persistence/${slug}DbContext.g.cs`
         : `backend/src/${prefix}.Infrastructure/${slug}DbContext.g.cs`;
     const customExtFile =
       profile.applicationArchitecture === 'Hexagonal'
         ? `backend/src/${prefix}.Application/Ports/${slug}CustomExtensions.cs`
+        : profile.applicationArchitecture === 'Onion'
+        ? `backend/src/${prefix}.Application/Services/${slug}CustomExtensions.cs`
         : `backend/src/${prefix}.Application/${slug}CustomExtensions.cs`;
 
     Object.assign(files, emitRunnableCsharpProjectFiles(manifest, profile, settings.databaseProvider));
+    Object.assign(files, buildAspireAppHostFiles(manifest, profile, settings));
     files[`backend/${slug}.slnx`] = csharp.csharpScaffolding;
     files[domainFile] = csharp.csharpModels;
     files[dbContextFile] = csharp.csharpDbContext;
@@ -317,10 +536,7 @@ export function buildStandaloneAppFiles(
 
   const sourceTree = buildSourceTreePreview(manifest, profile, settings);
 
-  files['Dockerfile'] = buildDockerfile(prefix, slug, settings);
-  files['docker-compose.yml'] = buildDockerCompose(slug, settings);
-  files['.github/workflows/ci.yml'] = buildCiWorkflow(prefix, settings);
-  files['README.md'] = buildReadme(manifest, profile, settings, ir.irDigest, plan.planDigest);
+  Object.assign(files, buildDeploymentScaffoldFiles(manifest, profile, settings, ir.irDigest, plan.planDigest));
   files['manifest.json'] = JSON.stringify(manifest, null, 2);
   files['reports/business-ir.json'] = JSON.stringify(ir, null, 2);
   files['reports/generation-plan.json'] = JSON.stringify(plan, null, 2);
@@ -340,10 +556,24 @@ export async function exportStandaloneAppZip(
   const zip = new JSZip();
 
   const sortedPaths = Object.keys(files).sort((a, b) => a.localeCompare(b));
+  const dirSet = new Set<string>();
+  for (const relPath of sortedPaths) {
+    const parts = relPath.split('/');
+    for (let i = 1; i < parts.length; i++) {
+      dirSet.add(parts.slice(0, i).join('/') + '/');
+    }
+  }
+  for (const dirPath of Array.from(dirSet).sort((a, b) => a.localeCompare(b))) {
+    zip.file(dirPath, '', {
+      dir: true,
+      date: DETERMINISTIC_ZIP_DATE,
+      createFolders: false,
+    });
+  }
   for (const relPath of sortedPaths) {
     zip.file(relPath, files[relPath], {
       date: DETERMINISTIC_ZIP_DATE,
-      createFolders: true,
+      createFolders: false,
     });
   }
 

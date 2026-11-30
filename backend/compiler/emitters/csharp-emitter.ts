@@ -918,6 +918,7 @@ export function emitCsharpArtifacts(manifest: BusinessManifest, profile: Archite
     `  <Project Path="src/${prefix}.Application/${prefix}.Application.csproj" />`,
     `  <Project Path="src/${prefix}.Infrastructure/${prefix}.Infrastructure.csproj" />`,
     `  <Project Path="src/${prefix}.Web/${prefix}.Web.csproj" />`,
+    `  <Project Path="src/${prefix}.AppHost/${prefix}.AppHost.csproj" />`,
     `  <Project Path="tests/${prefix}.Application.Tests/${prefix}.Application.Tests.csproj" />`,
     `</Solution>`,
     '',

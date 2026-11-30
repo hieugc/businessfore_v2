@@ -1,30 +1,46 @@
-# BusinessForge — executable bootstrap kit
+# BusinessForge Studio — Dynamic Application Factory
 
-[Active engineering workflow, 83-task registry and Superpowers implementation plan](docs/superpowers/README.md)
+BusinessForge Studio compiles canonical **Business Definitions** (`business/projects/*.json`), **Visual BusinessFlows**, **Rules**, **State Machines**, **RBAC Policies**, **Architecture Profiles**, and **Source Layouts** into standalone **.NET 9 + EF Core + Elsa Workflows + React 19/Vite + PostgreSQL** applications with **.NET Aspire AppHost** and isolated **Docker Compose** stacks.
 
-A starter control plane and shared model-generation proof for a multi-project, business-driven .NET + React platform.
-This is **not** the complete universal business-to-application compiler.
-
-## Requirements (macOS)
-
-- .NET SDK pinned by `global.json` (10.0.100, latest-patch roll-forward), Node.js 22 + npm, Python 3, Git, GitHub CLI (`gh`)
-- Docker Desktop/Podman when running generated PostgreSQL projects
-- A GitHub account authenticated using `gh auth login`
-
-## Commands in order
+## Run Locally (Node.js 22+)
 
 ```bash
-# Extract BusinessForge-Bootstrap.zip, then run:
-cd businessforge-bootstrap
-bash scripts/clone-references.sh --minimal  # optional --all for more references
-bash scripts/init.sh
-bash scripts/verify.sh
-bash scripts/run-demo.sh                  # Ctrl+C to stop
+npm install
+npm test             # Run full automated compiler, Control API, flow, RBAC, and MCP test suite
+npm run lint         # TypeScript check across backend compiler, Control API, CLI, and React Studio
+npm run dev          # Start BusinessForge Studio & Control API at http://127.0.0.1:3000
 ```
 
-React Studio: http://127.0.0.1:5173 | API health: http://127.0.0.1:5070/health
+> Default dev login: `admin` / `ChangeMe123!` (configurable via `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD`, `JWT_SECRET`, `BUSINESSFORGE_DB_PATH`).
 
-## Model → .NET + TypeScript using MSBuild
+## CLI (`npm run bf`)
+
+```bash
+npm run bf -- list
+npm run bf -- validate crm
+npm run bf -- generate crm --out ./out/crm
+npm run bf -- build crm --out ./out/crm
+npm run bf -- demo crm --out ./out/crm-demo --db-mode preserve --verify
+npm run bf -- test --profile unit
+npm run mcp          # Start MCP JSON-RPC 2.0 stdio server
+```
+
+## Run Exported Standalone Application (.NET 9 + Docker / Aspire)
+
+```bash
+cd ./out/crm
+# Option A: Isolated Docker Compose (project-scoped ports & volume)
+docker compose -p businessforge-crm up --build
+
+# Option B: .NET Aspire AppHost (Postgres + Web API + Vite UI)
+dotnet run --project backend/src/Crm.AppHost/Crm.AppHost.csproj
+```
+
+---
+
+## Legacy Bootstrap Notes & Engineering Workflow
+
+[Active roadmap](tasks/ROADMAP.md) · [Architecture Engine blueprint](docs/14-architecture-engine-blueprint.md)
 
 ```bash
 python3 scripts/modelctl.py init-project sales

@@ -24,6 +24,7 @@ import {
   MCP_TOOLS,
 } from './backend/mcp/mcp-service.ts';
 import { createProjectManifest, importProjectSource } from './backend/cli/project-commands.ts';
+import os from 'node:os';
 import {
   applyChangeSet,
   buildGeneratedProject,
@@ -32,6 +33,7 @@ import {
   generateProjectToDir,
   type ChangeSetArtifact,
 } from './backend/cli/generation-commands.ts';
+import { composeDemo, verifyDemoAsync, type DemoDbMode } from './backend/cli/demo-commands.ts';
 
 const root = import.meta.dirname || process.cwd();
 const projectsDir = path.join(root, 'business', 'projects');
@@ -81,11 +83,15 @@ function loadFixture(slug: string): FixtureFile | null {
 }
 
 async function runMcpStdioServer() {
+  const envDbPath = process.env.BUSINESSFORGE_DB_PATH?.trim();
   const dbPath =
-    process.env.BUSINESSFORGE_DB_PATH?.trim() ||
-    (process.env.BUSINESSFORGE_TEST_MODE === '1'
+    envDbPath === ':memory:'
       ? ':memory:'
-      : path.join(root, '.businessforge', 'studio.db'));
+      : envDbPath && envDbPath !== '/' && path.basename(envDbPath) !== ''
+      ? envDbPath
+      : process.env.BUSINESSFORGE_TEST_MODE === '1'
+      ? ':memory:'
+      : path.join(root, '.businessforge', 'studio.db');
   const roleFlagIdx = process.argv.indexOf('--role');
   const rawRole =
     (roleFlagIdx >= 0 ? process.argv[roleFlagIdx + 1] : undefined) ||
@@ -135,7 +141,7 @@ function positionalArgs(args: string[]): string[] {
   const out: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const token = args[i];
-    if (token === '--apply' || token === '--stdio' || token === '--help' || token === '-h') continue;
+    if (token === '--apply' || token === '--stdio' || token === '--verify' || token === '--help' || token === '-h') continue;
     if (token.startsWith('--')) {
       i += 1;
       continue;
@@ -168,6 +174,7 @@ async function main() {
         '  diff <from> <to>              Schema diff two slugs, OR --out <dir> [--changeset <f>]',
         '  apply --changeset <f>         Apply verified changeset atomically with conflict check',
         '  build <slug> --out <dir>      Generate and run space-safe frontend build & conformance',
+        '  demo <slug> [--out <dir>]     Compose isolated Aspire/Docker demo (--db-mode preserve|reset, --verify)',
         '  test [slug] [--profile P]     Run acceptance or profile gate suite (unit|integration|e2e|regression|release)',
         '  mcp [--stdio]                 Print MCP tool manifest JSON or start stdio JSON-RPC 2.0 server',
       ].join('\n')
@@ -425,6 +432,48 @@ async function main() {
       });
       console.log(JSON.stringify(res, null, 2));
       if (!res.ok) process.exitCode = 1;
+      return;
+    }
+    case 'demo': {
+      const subArgs = argv.slice(1);
+      const pos = positionalArgs(subArgs);
+      const slug = pos[0];
+      if (!slug) throw new Error('Usage: demo <slug> [--out <dir>] [--db-mode preserve|reset] [--verify] [--projects-dir <dir>]');
+      const customProjDir = readFlag(subArgs, '--projects-dir');
+      const manifest = customProjDir
+        ? (JSON.parse(fs.readFileSync(path.join(path.resolve(customProjDir), `${slug}.json`), 'utf8')) as BusinessManifest)
+        : loadManifest(slug);
+      const outDir = path.resolve(
+        readFlag(subArgs, '--out') || pos[1] || path.join(os.tmpdir(), 'businessforge-demos', slug)
+      );
+      const rawDbMode = readFlag(subArgs, '--db-mode');
+      const dbMode: DemoDbMode = rawDbMode === 'reset' ? 'reset' : 'preserve';
+      const fixtures = loadFixture(slug);
+
+      if (hasFlag(subArgs, '--verify')) {
+        const receipt = await verifyDemoAsync({
+          manifest,
+          profile,
+          settings: DEFAULT_SETTINGS,
+          fixtures,
+          outDir,
+          workspaceRoot: root,
+          dbMode,
+        });
+        console.log(JSON.stringify(receipt, null, 2));
+        if (receipt.gateStatus !== 'Passed') process.exitCode = 1;
+        return;
+      }
+
+      const composed = await composeDemo({
+        manifest,
+        profile,
+        settings: DEFAULT_SETTINGS,
+        fixtures,
+        outDir,
+        dbMode,
+      });
+      console.log(JSON.stringify(composed, null, 2));
       return;
     }
     case 'test': {

@@ -4,6 +4,8 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   analyzeExecutionGraph,
+  buildSourceTreePreview,
+  buildStandaloneAppFiles,
   checkConformance,
   compileBusinessIr,
   compileGenerationPlan,
@@ -98,4 +100,32 @@ test('P7/B-05/B-07 rule and workflow simulation enforce domain invariants', () =
       assert.equal(blocked.allowed, false);
     }
   }
+});
+
+test('AR/P2 all 6 architecture preset profiles including Onion emit matching source tree & pass structural conformance', () => {
+  const crm = JSON.parse(fs.readFileSync(path.join(root, 'business', 'projects', 'crm.json'), 'utf8'));
+  const fixture = JSON.parse(fs.readFileSync(path.join(root, 'business', 'fixtures', 'crm.json'), 'utf8'));
+  const profilesDir = path.join(root, 'business', 'architecture', 'profiles');
+  const profileFiles = fs.readdirSync(profilesDir).filter((f) => f.endsWith('.json'));
+  assert.ok(profileFiles.includes('onion-architecture-ddd-1.0.0.json'), 'Onion Architecture preset must be present');
+  assert.ok(profileFiles.length >= 6, `Expected at least 6 architecture presets, found ${profileFiles.length}`);
+
+  for (const file of profileFiles) {
+    const prof = JSON.parse(fs.readFileSync(path.join(profilesDir, file), 'utf8'));
+    const conf = checkConformance(crm, prof, settings);
+    assert.equal(conf.architectureCompliant, true, `${file} should pass conformance checks: ${JSON.stringify(conf.checks)}`);
+
+    const previewPaths = new Set(buildSourceTreePreview(crm, prof, settings).map((e) => e.path));
+    const generatedFiles = buildStandaloneAppFiles(crm, settings, prof, fixture);
+    for (const p of previewPaths) {
+      assert.ok(p in generatedFiles, `Source tree preview path ${p} missing in emitted files for ${prof.id}`);
+    }
+  }
+
+  // Non-hardcoded ARCH checks detect invalid architecture/provider mismatch
+  const badArchConf = checkConformance(crm, { ...profile, deploymentTopology: 'Microservices', integrationStyles: ['REST'] }, settings);
+  assert.equal(badArchConf.checks.find((c) => c.id === 'ARCH-006')?.passed, false);
+
+  const badProviderConf = checkConformance(crm, profile, { ...settings, databaseProvider: 'UnknownDb' });
+  assert.equal(badProviderConf.checks.find((c) => c.id === 'ARCH-003')?.passed, false);
 });

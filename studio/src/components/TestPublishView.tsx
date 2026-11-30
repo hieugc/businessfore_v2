@@ -61,6 +61,7 @@ export function TestPublishView({ session, bundle, onRefreshBundle }: TestPublis
   // Interactive simulator state
   const [selectedRuleId, setSelectedRuleId] = useState('');
   const [ruleInput, setRuleInput] = useState('');
+  const [selectedWorkflowId, setSelectedWorkflowId] = useState('');
   const [wfTrigger, setWfTrigger] = useState('');
   const [wfState, setWfState] = useState('');
 
@@ -70,6 +71,7 @@ export function TestPublishView({ session, bundle, onRefreshBundle }: TestPublis
     setLoading(true);
     setError('');
     setPub(null);
+    setMigrationApproved(false);
     setPublishMessage('');
 
     const rules = bundle.manifest.rules ?? [];
@@ -77,6 +79,7 @@ export function TestPublishView({ session, bundle, onRefreshBundle }: TestPublis
     setRuleInput(rules[0]?.examples?.[0] ? String(rules[0].examples[0].given) : '-1');
 
     const wfs = bundle.manifest.workflows ?? [];
+    setSelectedWorkflowId(wfs[0]?.id ?? '');
     setWfState(wfs[0]?.initialStateId ?? '');
     setWfTrigger(wfs[0]?.transitions[0]?.triggerId ?? '');
 
@@ -134,13 +137,15 @@ export function TestPublishView({ session, bundle, onRefreshBundle }: TestPublis
     }
   }
 
+  const activeWorkflow = workflows.find((w) => w.id === selectedWorkflowId) ?? workflows[0];
+
   async function handleSimulateWorkflow(e: React.FormEvent) {
     e.preventDefault();
-    if (!workflows[0]) return;
+    if (!activeWorkflow) return;
     setError('');
     try {
       const res = await runSimulation(session.token, bundle!.project.id, {
-        workflowId: workflows[0].id,
+        workflowId: activeWorkflow.id,
         currentStateId: wfState,
         triggerId: wfTrigger,
       });
@@ -157,6 +162,7 @@ export function TestPublishView({ session, bundle, onRefreshBundle }: TestPublis
     if (!canEdit) return;
     setError('');
     setPublishMessage('');
+    setMigrationApproved(false);
     try {
       setPub(await getPublicationPreview(session.token, bundle!.project.id));
     } catch (err) {
@@ -170,7 +176,13 @@ export function TestPublishView({ session, bundle, onRefreshBundle }: TestPublis
     setError('');
     setPublishMessage('');
     try {
-      const res = await publishToMain(session.token, bundle!.project.id, pub.remoteMainSha, migrationApproved);
+      const res = await publishToMain(
+        session.token,
+        bundle!.project.id,
+        pub.remoteMainSha,
+        migrationApproved,
+        migrationApproved ? pub.migrationDiff?.upSqlSha256 : undefined
+      );
       setPublishMessage(
         `Fast-forward pushed ${res.entry.commitSha} to ${res.repositorySlug}@main (base ${res.entry.baseSha}).`
       );
@@ -276,8 +288,8 @@ export function TestPublishView({ session, bundle, onRefreshBundle }: TestPublis
               </div>
             </div>
             {canEdit && (
-              <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                {diff?.overallSafety === 'Destructive' && (
+              <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+                {(pub.migrationDiff?.requiresApproval || diff?.overallSafety === 'Destructive') && (
                   <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 500 }}>
                     <input
                       type="checkbox"
@@ -286,9 +298,27 @@ export function TestPublishView({ session, bundle, onRefreshBundle }: TestPublis
                       onChange={(e) => setMigrationApproved(e.target.checked)}
                     />
                     Approve Destructive Migration
+                    {pub.migrationDiff?.upSqlSha256 && (
+                      <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                        ({pub.migrationDiff.upSqlSha256.slice(0, 10)})
+                      </span>
+                    )}
                   </label>
                 )}
-                <button disabled={!pub.readyToPublish || publishBusy} onClick={handlePublishFastForward}>
+                <button
+                  disabled={
+                    publishBusy ||
+                    !(
+                      pub.readyToPublish ||
+                      (Boolean(pub.migrationDiff?.requiresApproval || diff?.overallSafety === 'Destructive') &&
+                        migrationApproved &&
+                        pub.qualityGates
+                          .filter((g) => g.gate !== 'Migration Safety Review')
+                          .every((g) => g.passed))
+                    )
+                  }
+                  onClick={handlePublishFastForward}
+                >
                   {publishBusy ? 'Pushing main...' : 'Fast-Forward Push to main'}
                 </button>
               </div>
@@ -405,14 +435,34 @@ export function TestPublishView({ session, bundle, onRefreshBundle }: TestPublis
                       </tbody>
                     </table>
 
-                    {workflows[0] && (
+                    {activeWorkflow && (
                       <>
                         <hr className="divider" />
                         <form onSubmit={handleSimulateWorkflow} className="form-row">
+                          {workflows.length > 1 && (
+                            <label>
+                              Workflow
+                              <select
+                                value={activeWorkflow.id}
+                                onChange={(e) => {
+                                  const nextWf = workflows.find((w) => w.id === e.target.value);
+                                  setSelectedWorkflowId(e.target.value);
+                                  if (nextWf) {
+                                    setWfState(nextWf.initialStateId);
+                                    setWfTrigger(nextWf.transitions[0]?.triggerId ?? '');
+                                  }
+                                }}
+                              >
+                                {workflows.map((w) => (
+                                  <option key={w.id} value={w.id}>{w.name}</option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
                           <label>
                             Current State
                             <select value={wfState} onChange={(e) => setWfState(e.target.value)}>
-                              {workflows[0].states.map((s) => (
+                              {activeWorkflow.states.map((s) => (
                                 <option key={s.id} value={s.id}>{s.id}{s.terminal ? ' (Terminal)' : ''}</option>
                               ))}
                             </select>
@@ -420,7 +470,7 @@ export function TestPublishView({ session, bundle, onRefreshBundle }: TestPublis
                           <label>
                             Trigger
                             <select value={wfTrigger} onChange={(e) => setWfTrigger(e.target.value)}>
-                              {workflows[0].transitions.map((t) => (
+                              {activeWorkflow.transitions.map((t) => (
                                 <option key={t.id} value={t.triggerId}>{t.triggerId}</option>
                               ))}
                             </select>
@@ -709,10 +759,15 @@ export function TestPublishView({ session, bundle, onRefreshBundle }: TestPublis
                     const firstFlowId = bundle.manifest.flows?.[0]?.id ?? '';
                     const defaults: Record<string, Record<string, unknown>> = {
                       'businessforge.list_projects': {},
+                      'businessforge.describe_project': { projectId: bundle.project.id },
+                      'businessforge.validate_manifest': { projectId: bundle.project.id },
                       'businessforge.draft_flow': { projectId: bundle.project.id, prompt: 'lấy danh sách sản phẩm | xem chi tiết', persist: false },
                       'businessforge.simulate_flow': { projectId: bundle.project.id, flowId: firstFlowId, input: { page: 1, pageSize: 5 } },
                       'businessforge.emit_codegen': { projectId: bundle.project.id, artifactKey: 'openApiJson' },
                       'businessforge.package_preview': { projectId: bundle.project.id, includeContents: false },
+                      'businessforge.create_job': { projectId: bundle.project.id, idempotencyKey: `mcp-${bundle.project.id}-1` },
+                      'businessforge.get_job': { jobId: '00000000-0000-0000-0000-000000000000' },
+                      'businessforge.run_tests': { projectId: bundle.project.id, profile: 'unit' },
                     };
                     setMcpArgsText(JSON.stringify(defaults[nextTool] ?? { projectId: bundle.project.id }, null, 2));
                   }}

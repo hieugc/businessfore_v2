@@ -1,5 +1,6 @@
 import { sha256Hex, toPascal, toSnake } from '../shared/hash.ts';
 import type { ArchitectureProfile, BusinessManifest, ProjectSettings, SourceTreeEntry } from './contracts.ts';
+import { emitCsharpArtifacts, emitRunnableCsharpProjectFiles } from './emitters/csharp-emitter.ts';
 import type { compileBusinessIr } from './ir-diff.ts';
 import { validateManifest } from './validator.ts';
 
@@ -99,6 +100,15 @@ export function buildSourceTreePreview(
         { path: `backend/src/${prefix}.Infrastructure/${prefix}.Infrastructure.csproj`, layer: 'Adapters.Persistence', ownership: 'scaffold', description: 'EF Core & Outbox outbound adapters' },
         { path: `backend/src/${prefix}.Infrastructure/Adapters/${slug}DbContext.g.cs`, layer: 'Adapters.Persistence', ownership: 'generated', description: `${settings.databaseProvider} EF Core DbContext` }
       );
+    } else if (profile.applicationArchitecture === 'Onion') {
+      entries.push(
+        { path: `backend/src/${prefix}.Domain/${prefix}.Domain.csproj`, layer: 'Onion.Core.Domain', ownership: 'scaffold', description: 'Innermost Onion domain entities & value types' },
+        { path: `backend/src/${prefix}.Domain/Core/${slug}.g.cs`, layer: 'Onion.Core.Domain', ownership: 'generated', description: 'Generated core domain models & enums' },
+        { path: `backend/src/${prefix}.Application/${prefix}.Application.csproj`, layer: 'Onion.Core.Services', ownership: 'scaffold', description: 'Domain service interfaces & orchestration core' },
+        { path: `backend/src/${prefix}.Application/Services/${slug}CustomExtensions.cs`, layer: 'Onion.Core.Services', ownership: 'custom-owned', description: 'User-owned Onion application services' },
+        { path: `backend/src/${prefix}.Infrastructure/${prefix}.Infrastructure.csproj`, layer: 'Onion.Outer.Infrastructure', ownership: 'scaffold', description: `Outer-ring ${settings.databaseProvider} persistence adapter` },
+        { path: `backend/src/${prefix}.Infrastructure/Persistence/${slug}DbContext.g.cs`, layer: 'Onion.Outer.Infrastructure', ownership: 'generated', description: `${settings.databaseProvider} EF Core DbContext` }
+      );
     } else if (profile.codeOrganization === 'LayerBased') {
       entries.push(
         { path: `backend/src/${prefix}.Domain/${prefix}.Domain.csproj`, layer: 'Domain', ownership: 'scaffold', description: 'Domain entities & invariants' },
@@ -124,6 +134,9 @@ export function buildSourceTreePreview(
       { path: `backend/src/${prefix}.Web/Program.cs`, layer: 'App.Web', ownership: 'scaffold', description: 'ASP.NET Core DI, Auth, OpenAPI & Flow host' },
       { path: `backend/src/${prefix}.Web/appsettings.json`, layer: 'App.Web', ownership: 'scaffold', description: `${settings.databaseProvider} connection & runtime config` },
       { path: `backend/src/${prefix}.Web/${slug}Endpoints.g.cs`, layer: 'App.Web', ownership: 'generated', description: 'API endpoints, FluentValidation, Stateless & Flow handlers' },
+      { path: `backend/src/${prefix}.AppHost/${prefix}.AppHost.csproj`, layer: 'App.AppHost', ownership: 'scaffold', description: '.NET Aspire AppHost orchestrator project' },
+      { path: `backend/src/${prefix}.AppHost/Program.cs`, layer: 'App.AppHost', ownership: 'scaffold', description: 'Isolated per-project Postgres + API + UI Aspire wiring' },
+      { path: `backend/src/${prefix}.AppHost/appsettings.json`, layer: 'App.AppHost', ownership: 'scaffold', description: 'Aspire host port bindings & DB lifecycle mode' },
       { path: `backend/src/${prefix}.Application/Workflows/ElsaActivities.g.cs`, layer: 'Workflows', ownership: 'generated', description: 'Elsa Workflows 3.x Custom Activity adapters' },
       { path: `backend/workflows/${slug}.elsa.json`, layer: 'Workflows', ownership: 'generated', description: 'Compiled Elsa 3.x Workflow Definition JSON' },
       { path: `backend/tests/${prefix}.Application.Tests/${prefix}.Application.Tests.csproj`, layer: 'Tests', ownership: 'scaffold', description: 'NUnit & Testcontainers test project' },
@@ -182,6 +195,17 @@ export function buildSourceTreePreview(
 }
 
 const SUPPORTED_ARCHS = new Set(['CleanArchitecture', 'Hexagonal', 'Onion', 'Layered']);
+const DISALLOWED_NUGET_PACKAGES = new Set(['AutoMapper', 'MediatR', 'Hangfire.Pro']);
+const EXPECTED_EF_PACKAGE_BY_PROVIDER: Record<string, string> = {
+  PostgreSQL: 'Npgsql.EntityFrameworkCore.PostgreSQL',
+  SqlServer: 'Microsoft.EntityFrameworkCore.SqlServer',
+  SQLite: 'Microsoft.EntityFrameworkCore.Sqlite',
+};
+
+function extractNugetPackageNames(xml: string): string[] {
+  const matches = xml.matchAll(/<Package(?:Reference|Version)\s+Include="([^"]+)"/g);
+  return Array.from(matches, (m) => m[1]);
+}
 
 export function checkConformance(manifest: BusinessManifest, profile: ArchitectureProfile, settings: ProjectSettings) {
   const validation = validateManifest(manifest);
@@ -189,24 +213,67 @@ export function checkConformance(manifest: BusinessManifest, profile: Architectu
   const hasEventIntegration =
     profile.integrationStyles.includes('EventBus') || profile.integrationStyles.includes('Outbox');
 
+  const prefix = toPascal(manifest.project);
+  const csharpProjects = emitRunnableCsharpProjectFiles(manifest, profile, settings.databaseProvider);
+  const csharpArtifacts = emitCsharpArtifacts(manifest, profile);
+
+  const domainCsproj = csharpProjects[`backend/src/${prefix}.Domain/${prefix}.Domain.csproj`] ?? '';
+  const appCsproj = csharpProjects[`backend/src/${prefix}.Application/${prefix}.Application.csproj`] ?? '';
+  const infraCsproj = csharpProjects[`backend/src/${prefix}.Infrastructure/${prefix}.Infrastructure.csproj`] ?? '';
+  const packagesProps = csharpProjects['backend/Directory.Packages.props'] ?? '';
+
+  const expectedEfPkg = EXPECTED_EF_PACKAGE_BY_PROVIDER[settings.databaseProvider] ?? '';
+  const declaredPackages = [
+    ...extractNugetPackageNames(packagesProps),
+    ...extractNugetPackageNames(csharpArtifacts.csharpScaffolding),
+  ];
+
+  const domainIsolatesEf =
+    Boolean(domainCsproj) &&
+    !domainCsproj.includes('EntityFrameworkCore') &&
+    !domainCsproj.includes('.Infrastructure') &&
+    !domainCsproj.includes('.Web') &&
+    !csharpArtifacts.csharpModels.includes('using Microsoft.EntityFrameworkCore');
+
+  const appIsolatesOuterRings =
+    Boolean(appCsproj) &&
+    appCsproj.includes(`${prefix}.Domain.csproj`) &&
+    !appCsproj.includes(`${prefix}.Infrastructure`) &&
+    !appCsproj.includes(`${prefix}.Web`) &&
+    !appCsproj.includes('EntityFrameworkCore');
+
+  const infraEncapsulatesProvider =
+    Boolean(infraCsproj) &&
+    Boolean(expectedEfPkg) &&
+    infraCsproj.includes(`${prefix}.Application.csproj`) &&
+    infraCsproj.includes(expectedEfPkg) &&
+    !domainCsproj.includes(expectedEfPkg) &&
+    !appCsproj.includes(expectedEfPkg);
+
+  const licenseGatePassed =
+    declaredPackages.length > 0 &&
+    !declaredPackages.some((pkg) => DISALLOWED_NUGET_PACKAGES.has(pkg)) &&
+    declaredPackages.includes('Mapster') &&
+    declaredPackages.includes('FluentValidation');
+
   const rules = [
     {
       id: 'ARCH-001',
-      name: 'Domain layer isolates BCL & value types (no EF Core dependency)',
+      name: 'Domain layer isolates BCL & value types (no EF Core or Infrastructure reference)',
       layer: 'App.Domain',
-      passed: true,
+      passed: domainIsolatesEf,
     },
     {
       id: 'ARCH-002',
-      name: `Application layer enforces ${profile.codeOrganization} isolation without Infrastructure leakage`,
+      name: `Application layer enforces ${profile.codeOrganization} inward dependency without Infrastructure/Web leakage`,
       layer: 'App.Application',
-      passed: true,
+      passed: appIsolatesOuterRings,
     },
     {
       id: 'ARCH-003',
       name: `Persistence provider (${settings.databaseProvider}) stays encapsulated in Infrastructure`,
       layer: 'App.Infrastructure',
-      passed: true,
+      passed: infraEncapsulatesProvider,
     },
     {
       id: 'ARCH-004',
@@ -235,7 +302,7 @@ export function checkConformance(manifest: BusinessManifest, profile: Architectu
       id: 'ARCH-007',
       name: 'OSS license gate excludes commercial/RPL packages (uses Mapster, FluentValidation, Stateless, Elsa, Refine MIT)',
       layer: 'DependencyPolicy',
-      passed: true,
+      passed: licenseGatePassed,
     },
   ];
 

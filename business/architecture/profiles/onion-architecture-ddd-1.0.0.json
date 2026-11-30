@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "1.0",
+  "id": "onion-architecture-ddd",
+  "version": "1.0.0",
+  "deploymentTopology": "ModularMonolith",
+  "applicationArchitecture": "Onion",
+  "domainModel": "DDDTactical",
+  "codeOrganization": "DomainBased",
+  "apiPresentation": "MinimalApi",
+  "frontendPresentation": "ReactSPA",
+  "persistenceProvider": "EFCorePostgreSQL",
+  "integrationStyles": [
+    "REST"
+  ],
+  "enabledCapabilities": [
+    "backend",
+    "database",
+    "frontend",
+    "models",
+    "tests"
+  ]
+}

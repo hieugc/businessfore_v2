@@ -16,7 +16,8 @@ import { emitFrontendArtifacts, emitRunnableFrontendFiles } from './emitters/fro
 import { emitSeedSql, emitSqlDdl } from './emitters/sql-emitter.ts';
 import { emitTestAndTraceArtifacts } from './emitters/tests-emitter.ts';
 import { compileBusinessIr } from './ir-diff.ts';
-import { checkConformance } from './planner.ts';
+import { buildAspireAppHostFiles, buildDeploymentScaffoldFiles } from './packager.ts';
+import { checkConformance, compileGenerationPlan } from './planner.ts';
 import { validateManifest } from './validator.ts';
 
 export const ALLOWED_OSS_LICENSES = new Set(['MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC']);
@@ -692,6 +693,7 @@ export function createDefaultAdapterRegistry(
     async executeAsync(ctx) {
       const csharp = (ctx.sharedState.get('csharp') as ReturnType<typeof emitCsharpArtifacts>) ?? emitCsharpArtifacts(ctx.manifest, ctx.profile);
       const runnable = emitRunnableCsharpProjectFiles(ctx.manifest, ctx.profile, ctx.settings.databaseProvider);
+      const appHost = buildAspireAppHostFiles(ctx.manifest, ctx.profile, ctx.settings);
       const elsa = emitElsaArtifacts(ctx.manifest);
       ctx.sharedState.set('elsa', elsa);
       const files: EmittedStageFile[] = [
@@ -699,6 +701,11 @@ export function createDefaultAdapterRegistry(
         { relativePath: `backend/src/${ctx.manifest.project}CustomExtensions.cs`, content: csharp.csharpCustomExtensions, ownership: 'custom-owned' },
         { relativePath: `backend/workflows/${ctx.manifest.project}.elsa.json`, content: elsa.elsaDefinitionsJson, ownership: 'generated' },
         ...Object.entries(runnable).map(([relativePath, content]) => ({
+          relativePath,
+          content,
+          ownership: 'scaffold' as const,
+        })),
+        ...Object.entries(appHost).map(([relativePath, content]) => ({
           relativePath,
           content,
           ownership: 'scaffold' as const,
@@ -793,14 +800,32 @@ export function createDefaultAdapterRegistry(
     capabilities: ['conformance-check'],
     async executeAsync(ctx) {
       const report = checkConformance(ctx.manifest, ctx.profile, ctx.settings);
+      const ir = (ctx.sharedState.get('ir') as ReturnType<typeof compileBusinessIr>) ?? compileBusinessIr(ctx.manifest);
+      const plan = compileGenerationPlan(ir, ctx.profile, ctx.settings);
+      const deployFiles = buildDeploymentScaffoldFiles(ctx.manifest, ctx.profile, ctx.settings, ir.irDigest, plan.planDigest);
       return {
         adapterId: `${ctx.profile.applicationArchitecture}ConformanceGate`,
         adapterVersion: '1.0.0',
         files: [
+          ...Object.entries(deployFiles).map(([relativePath, content]) => ({
+            relativePath,
+            content,
+            ownership: 'scaffold' as const,
+          })),
+          {
+            relativePath: 'manifest.json',
+            content: JSON.stringify(ctx.manifest, null, 2),
+            ownership: 'generated' as const,
+          },
+          {
+            relativePath: 'reports/generation-plan.json',
+            content: JSON.stringify(plan, null, 2),
+            ownership: 'report' as const,
+          },
           {
             relativePath: 'reports/conformance-report.json',
             content: JSON.stringify(report, null, 2),
-            ownership: 'report',
+            ownership: 'report' as const,
           },
         ],
       };

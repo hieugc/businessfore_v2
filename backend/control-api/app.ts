@@ -29,20 +29,36 @@ export interface ControlApiApp extends express.Express {
 export function resolveRepoRoot(explicitRoot?: string): string {
   const defaultRoot = path.resolve(import.meta.dirname || process.cwd(), '..', '..');
   const configuredRoot = explicitRoot?.trim() || process.env.BUSINESSFORGE_ROOT?.trim();
-  if (configuredRoot && fsSync.existsSync(path.join(configuredRoot, 'studio'))) {
+  if (
+    configuredRoot &&
+    configuredRoot !== '/' &&
+    fsSync.existsSync(path.join(configuredRoot, 'package.json')) &&
+    fsSync.existsSync(path.join(configuredRoot, 'studio'))
+  ) {
     return path.resolve(configuredRoot);
   }
   return defaultRoot;
 }
 
+export function resolveDbPath(repoRoot: string, explicitDbPath?: string): string {
+  const candidate = explicitDbPath?.trim() || process.env.BUSINESSFORGE_DB_PATH?.trim();
+  if (candidate === ':memory:') return ':memory:';
+  if (candidate && candidate !== '/' && path.basename(candidate) !== '') {
+    try {
+      const isDir = fsSync.existsSync(candidate) && fsSync.statSync(candidate).isDirectory();
+      if (!isDir) return candidate;
+    } catch {
+      return candidate;
+    }
+  }
+  return process.env.BUSINESSFORGE_TEST_MODE === '1'
+    ? ':memory:'
+    : path.join(repoRoot, '.businessforge', 'studio.db');
+}
+
 export async function createControlApiApp(options: ControlApiOptions = {}): Promise<ControlApiApp> {
   const repoRoot = resolveRepoRoot(options.rootDir);
-  const resolvedDbPath =
-    options.dbPath ||
-    process.env.BUSINESSFORGE_DB_PATH?.trim() ||
-    (process.env.BUSINESSFORGE_TEST_MODE === '1'
-      ? ':memory:'
-      : path.join(repoRoot, '.businessforge', 'studio.db'));
+  const resolvedDbPath = resolveDbPath(repoRoot, options.dbPath);
 
   const store = new SqliteWorkspaceStore(resolvedDbPath);
   await store.seedBootstrapData(repoRoot);

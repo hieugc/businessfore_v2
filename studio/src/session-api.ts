@@ -620,6 +620,13 @@ export type PublicationPreview = {
   irDigest: string;
   planDigest: string;
   generatedAt: string;
+  migrationDiff?: {
+    overallSafety: 'Safe' | 'Warning' | 'Destructive';
+    upSqlSha256: string;
+    downSqlSha256: string;
+    requiresApproval: boolean;
+    canApply: boolean;
+  } | null;
   qualityGates: Array<{ gate: string; passed: boolean; detail: string }>;
   receipt: Record<string, unknown>;
 };
@@ -771,11 +778,12 @@ export function publishToMain(
   projectId: string,
   expectedBaseSha: string,
   migrationApproved = false,
+  approvedSqlSha256?: string,
   signal?: AbortSignal
 ): Promise<{ published: boolean; repositorySlug: string; remoteMainSha: string; entry: PublicationEntry; publicationHistory: PublicationEntry[] }> {
   return request(
     `/api/projects/${encodeURIComponent(projectId)}/publish`,
-    { method: 'POST', signal, body: JSON.stringify({ expectedBaseSha, migrationApproved }) },
+    { method: 'POST', signal, body: JSON.stringify({ expectedBaseSha, migrationApproved, approvedSqlSha256 }) },
     token,
     fetch
   );

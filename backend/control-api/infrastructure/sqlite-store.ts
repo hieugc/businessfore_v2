@@ -121,10 +121,31 @@ export class SqliteWorkspaceStore {
   readonly fixturesByProject = new Map<string, FixtureFile>();
 
   constructor(dbPath: string) {
-    if (dbPath !== ':memory:') {
-      fsSync.mkdirSync(path.dirname(dbPath), { recursive: true });
+    if (dbPath === ':memory:') {
+      this.db = new DatabaseSync(':memory:');
+    } else {
+      const safeName = path.basename(dbPath) || 'studio.db';
+      const primaryPath = dbPath === '/' ? `/tmp/businessforge-data/${safeName}` : dbPath;
+      let opened: DatabaseSync | null = null;
+      const candidates = [primaryPath, `/tmp/businessforge-data/${safeName}`];
+      for (const candidate of candidates) {
+        try {
+          fsSync.mkdirSync(path.dirname(candidate), { recursive: true });
+          const instance = new DatabaseSync(candidate);
+          instance.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+          opened = instance;
+          break;
+        } catch {
+          // Try next writable candidate
+        }
+      }
+      if (opened) {
+        this.db = opened;
+        this.initSchema();
+        return;
+      }
+      this.db = new DatabaseSync(':memory:');
     }
-    this.db = new DatabaseSync(dbPath);
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
     this.initSchema();
   }

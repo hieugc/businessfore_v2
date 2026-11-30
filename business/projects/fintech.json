@@ -1,0 +1,268 @@
+{
+  "schemaVersion": "1.0",
+  "project": "fintech",
+  "name": "FinTech Payment Processing",
+  "description": "Reference model for invoice creation, risk guard validation, payment processing workflow, and transaction ledger",
+  "types": [
+    {
+      "name": "InvoiceStatus",
+      "kind": "enum",
+      "values": [
+        "Draft",
+        "Issued",
+        "Paid",
+        "Disputed",
+        "Refunded"
+      ]
+    },
+    {
+      "name": "PaymentGateway",
+      "kind": "constants",
+      "values": [
+        "Stripe",
+        "PayPal",
+        "BankTransfer"
+      ]
+    }
+  ],
+  "entities": [
+    {
+      "name": "Merchant",
+      "fields": [
+        { "name": "Id", "type": "uuid", "required": true },
+        { "name": "Name", "type": "string", "required": true },
+        { "name": "Email", "type": "string", "required": true, "unique": true },
+        { "name": "RiskScore", "type": "int", "required": true }
+      ]
+    },
+    {
+      "name": "Invoice",
+      "fields": [
+        { "name": "Id", "type": "uuid", "required": true },
+        { "name": "MerchantId", "type": "uuid", "required": true },
+        { "name": "Status", "type": "InvoiceStatus", "required": true },
+        { "id": "invoice-amount", "name": "Amount", "type": "decimal", "required": true, "precision": 18, "scale": 2 },
+        { "name": "Currency", "type": "string", "required": true }
+      ]
+    },
+    {
+      "name": "Transaction",
+      "fields": [
+        { "name": "Id", "type": "uuid", "required": true },
+        { "name": "InvoiceId", "type": "uuid", "required": true },
+        { "name": "Gateway", "type": "string", "required": true },
+        { "id": "tx-amount", "name": "AmountPaid", "type": "decimal", "required": true, "precision": 18, "scale": 2 },
+        { "name": "ProcessedAt", "type": "timestamp", "required": true }
+      ]
+    }
+  ],
+  "features": [
+    {
+      "id": "FIN.INVOICES.CREATE",
+      "name": "CreateInvoice",
+      "entityId": "Invoice",
+      "kind": "action",
+      "implementation": "custom",
+      "steps": ["authorize", "validate", "save", "background:NotifyMerchant"],
+      "api": {
+        "method": "POST",
+        "path": "/api/invoices",
+        "operationId": "fin_invoices_create"
+      }
+    },
+    {
+      "id": "FIN.INVOICES.PAY",
+      "name": "ProcessPayment",
+      "entityId": "Invoice",
+      "kind": "action",
+      "implementation": "custom",
+      "steps": ["authorize", "validate", "external-api:AntiFraud", "save"],
+      "api": {
+        "method": "POST",
+        "path": "/api/invoices/{invoiceId}/pay",
+        "operationId": "fin_invoices_pay"
+      }
+    },
+    {
+      "id": "FIN.INVOICES.LIST",
+      "name": "ListInvoices",
+      "entityId": "Invoice",
+      "kind": "query",
+      "implementation": "generated",
+      "steps": ["authorize", "query"],
+      "api": {
+        "method": "GET",
+        "path": "/api/invoices",
+        "operationId": "fin_invoices_list"
+      }
+    }
+  ],
+  "relationships": [
+    {
+      "name": "Invoices",
+      "from": "Merchant",
+      "to": "Invoice",
+      "cardinality": "oneToMany",
+      "foreignKey": "MerchantId",
+      "inverseName": "Merchant",
+      "onDelete": "cascade"
+    },
+    {
+      "name": "Transactions",
+      "from": "Invoice",
+      "to": "Transaction",
+      "cardinality": "oneToMany",
+      "foreignKey": "InvoiceId",
+      "inverseName": "Invoice",
+      "onDelete": "cascade"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "FIN.INVOICE.LIFECYCLE",
+      "name": "InvoiceLifecycle",
+      "entityId": "Invoice",
+      "statusType": "InvoiceStatus",
+      "stateField": "Status",
+      "initialStateId": "Draft",
+      "states": [
+        { "id": "Draft", "terminal": false },
+        { "id": "Issued", "terminal": false },
+        { "id": "Paid", "terminal": true, "terminalErrorCode": "INVOICE_ALREADY_PAID" },
+        { "id": "Disputed", "terminal": false },
+        { "id": "Refunded", "terminal": true, "terminalErrorCode": "INVOICE_REFUNDED" }
+      ],
+      "transitions": [
+        {
+          "id": "ISSUE",
+          "fromStateId": "Draft",
+          "toStateId": "Issued",
+          "triggerId": "FIN.INVOICES.CREATE"
+        },
+        {
+          "id": "PAY",
+          "fromStateId": "Issued",
+          "toStateId": "Paid",
+          "triggerId": "FIN.INVOICES.PAY"
+        }
+      ]
+    }
+  ],
+  "roles": [
+    { "id": "Viewer", "parents": [] },
+    { "id": "Editor", "parents": ["Viewer"] }
+  ],
+  "grants": [
+    { "roleId": "Viewer", "featureId": "FIN.INVOICES.LIST", "action": "List", "scopeKind": "workspace" },
+    { "roleId": "Editor", "featureId": "FIN.INVOICES.PAY", "action": "Execute", "scopeKind": "workspace" }
+  ],
+  "rules": [
+    {
+      "id": "INVOICE_AMOUNT_MIN",
+      "entityId": "Invoice",
+      "featureId": "FIN.INVOICES.CREATE",
+      "fieldId": "invoice-amount",
+      "kind": "minimum",
+      "operand": 1,
+      "errorCode": "INVOICE_AMOUNT_INVALID",
+      "message": "Invoice amount must be greater than zero",
+      "examples": [
+        { "given": 0, "expectedValid": false },
+        { "given": 50, "expectedValid": true }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "PAYMENT_PROCESSING_FLOW",
+      "name": "ProcessPaymentFlow",
+      "featureId": "FIN.INVOICES.PAY",
+      "entityId": "Invoice",
+      "description": "Evaluate invoice amount, calculate gateway fee, route high-value payments to AntiFraud service, and settle invoice.",
+      "nodes": [
+        {
+          "id": "n_start",
+          "kind": "start",
+          "label": "Start (POST /api/invoices/pay)",
+          "x": 40,
+          "y": 180,
+          "config": { "triggerMethod": "POST", "triggerPath": "/api/invoices/pay", "entityId": "Invoice" }
+        },
+        {
+          "id": "n_var",
+          "kind": "variable",
+          "label": "Set fee = input.amount * 0.029",
+          "x": 270,
+          "y": 180,
+          "config": { "varName": "fee", "varType": "decimal", "expression": "input.amount" }
+        },
+        {
+          "id": "n_val",
+          "kind": "validation",
+          "label": "Validate INVOICE_AMOUNT_MIN",
+          "x": 500,
+          "y": 180,
+          "config": { "ruleId": "INVOICE_AMOUNT_MIN", "leftOperand": "input.amount", "errorCode": "INVOICE_AMOUNT_INVALID", "errorMessage": "Invalid amount" }
+        },
+        {
+          "id": "n_cond",
+          "kind": "condition",
+          "label": "If amount >= 5000",
+          "x": 730,
+          "y": 180,
+          "config": { "leftOperand": "input.amount", "operator": ">=", "rightOperand": "5000" }
+        },
+        {
+          "id": "n_exec_fraud",
+          "kind": "execution",
+          "label": "Call AntiFraud Check",
+          "x": 980,
+          "y": 75,
+          "config": { "executionKind": "external-api", "target": "AntiFraud", "assignResultTo": "fraudCheck" }
+        },
+        {
+          "id": "n_exec_vip",
+          "kind": "execution",
+          "label": "Save Paid VIP Invoice",
+          "x": 1220,
+          "y": 75,
+          "config": { "executionKind": "save", "target": "Invoice", "assignResultTo": "saved" }
+        },
+        {
+          "id": "n_end_vip",
+          "kind": "end",
+          "label": "End 200 (VIP Secured Payment)",
+          "x": 1460,
+          "y": 75,
+          "config": { "statusCode": 200, "outputExpression": "\"VIP Secured Payment Succeeded\"" }
+        },
+        {
+          "id": "n_exec_std",
+          "kind": "execution",
+          "label": "Save Standard Paid Invoice",
+          "x": 980,
+          "y": 305,
+          "config": { "executionKind": "save", "target": "Invoice", "assignResultTo": "saved" }
+        },
+        {
+          "id": "n_end_std",
+          "kind": "end",
+          "label": "End 200 (Standard Payment Succeeded)",
+          "x": 1220,
+          "y": 305,
+          "config": { "statusCode": 200, "outputExpression": "\"Standard Payment Succeeded\"" }
+        }
+      ],
+      "edges": [
+        { "id": "e1", "fromNodeId": "n_start", "toNodeId": "n_var", "branch": "default" },
+        { "id": "e2", "fromNodeId": "n_var", "toNodeId": "n_val", "branch": "default" },
+        { "id": "e3", "fromNodeId": "n_val", "toNodeId": "n_cond", "branch": "default" },
+        { "id": "e4", "fromNodeId": "n_cond", "toNodeId": "n_exec_fraud", "branch": "true", "label": "True" },
+        { "id": "e5", "fromNodeId": "n_exec_fraud", "toNodeId": "n_exec_vip", "branch": "default" },
+        { "id": "e6", "fromNodeId": "n_exec_vip", "toNodeId": "n_end_vip", "branch": "default" },
+        { "id": "e7", "fromNodeId": "n_cond", "toNodeId": "n_exec_std", "branch": "false", "label": "False" },
+        { "id": "e8", "fromNodeId": "n_exec_std", "toNodeId": "n_end_std", "branch": "default" }
+      ]
+    }
+  ]
+}

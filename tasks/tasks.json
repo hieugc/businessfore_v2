@@ -255,7 +255,7 @@
         "BE-02"
       ],
       "acceptance": "Release build and architecture conformance are separate reports; validate project reference direction, namespace/layout, forbidden dependencies and bounded-context isolation using MSBuild/Roslyn.",
-      "notes": "checkConformance validates manifest/profile rules (with ARCH-001..003 & ARCH-007 hardcoded true). Real dotnet build -c Release and MSBuild/Roslyn conformance validation are blocked without .NET SDK in this container.",
+      "notes": "checkConformance structurally verifies generated Domain/Application/Infrastructure .csproj dependencies (ARCH-001..003), manifest semantics/RBAC/topology (ARCH-004..006), and NuGet license allowlists (ARCH-007) across all 6 architecture presets including Onion (verified in compiler-phases.test.mjs). Real dotnet build -c Release and MSBuild/Roslyn conformance validation remain blocked without .NET SDK in this container.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/AR-04.md",
         "entry": "src/BusinessForge.Generation/Validation/ArchitectureConformanceValidator.cs",
@@ -503,7 +503,7 @@
         "T-03"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Platform JS/TS test suite passes (60/60 in npm test covering compiler, RBAC, SQLite persistence, dataflow query/detail, HTTP/stdio MCP, AR-05 worker pipeline, BE-02..07, FE-01..05, V-02, V-05, T-02/04/05, G-01..07, C-01..03, EX-01/03/04/05/06, D-05, and F-06); generated C#/Testcontainers runtime execution remains open without .NET/Docker.",
+      "notes": "Platform JS/TS test suite passes (68/68 in npm test covering compiler, all 6 architecture presets including Onion, RBAC, SQLite persistence, dataflow query/detail, HTTP/stdio MCP, AR-05 worker pipeline, BE-02..07, FE-01..05, V-02, V-05, T-02/04/05, G-01..07, C-01..04, EX-01/03/04/05/06, D-05, and F-06); generated C#/Testcontainers runtime execution remains open without .NET/Docker.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/T-06.md",
         "entry": "tests/BusinessForge.GeneratedApp.Regression/RegenerationTests.cs",
