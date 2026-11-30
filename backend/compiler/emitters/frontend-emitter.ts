@@ -93,6 +93,7 @@ export function emitFrontendArtifacts(manifest: BusinessManifest) {
             },
           },
           ...(pathParams.length > 0 ? { '404': { description: 'Record Not Found' } } : {}),
+          ...(m === 'post' || m === 'put' ? { '409': { description: 'Concurrency Conflict' } } : {}),
         },
       };
     }
@@ -173,7 +174,7 @@ export function emitFrontendArtifacts(manifest: BusinessManifest) {
     `export const ${manifest.project}Resources = [`,
     ...manifest.entities.map(
       (e) =>
-        `  { name: "${toSnake(e.name)}", list: "/${toSnake(e.name)}", show: "/${toSnake(e.name)}/show/:id", create: "/${toSnake(e.name)}/create", meta: { label: "${e.name}", entity: "${e.name}" } },`
+        `  { name: "${toSnake(e.name)}", list: "/${toSnake(e.name)}", show: "/${toSnake(e.name)}/show/:id", create: "/${toSnake(e.name)}/create", edit: "/${toSnake(e.name)}/edit/:id", meta: { label: "${e.name}", entity: "${e.name}" } },`
     ),
     '];',
   ].join('\n');
@@ -280,9 +281,10 @@ export function emitFrontendArtifacts(manifest: BusinessManifest) {
     const listMethod = (manifest.features ?? []).find((f) => f.entityId === e.name && f.api?.method.toUpperCase() === 'GET' && !f.api.path.includes('{'))?.name;
     const detailMethod = (manifest.features ?? []).find((f) => f.entityId === e.name && f.api?.method.toUpperCase() === 'GET' && f.api.path.includes('{'))?.name;
     const createMethod = (manifest.features ?? []).find((f) => f.entityId === e.name && f.api?.method.toUpperCase() === 'POST')?.name;
+    const updateMethod = (manifest.features ?? []).find((f) => f.entityId === e.name && f.api?.method.toUpperCase() === 'PUT')?.name;
 
     reactPageLines.push(
-      `export function ${e.name}ListPage({ items: initialItems, client, onSelectId }: { items?: Models.${prefix}${e.name}[]; client?: ${prefix}ApiClient; onSelectId?: (id: string) => void }) {`,
+      `export function ${e.name}ListPage({ items: initialItems, client, onSelectId, onCreate }: { items?: Models.${prefix}${e.name}[]; client?: ${prefix}ApiClient; onSelectId?: (id: string) => void; onCreate?: () => void }) {`,
       `  const [items, setItems] = useState<Models.${prefix}${e.name}[]>(initialItems ?? []);`,
       `  const [search, setSearch] = useState('');`,
       `  const [page, setPage] = useState(1);`,
@@ -308,9 +310,12 @@ export function emitFrontendArtifacts(manifest: BusinessManifest) {
       ``,
       `  return (`,
       `    <section data-entity="${e.name}">`,
-      `      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>`,
+      `      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8 }}>`,
       `        <h2 style={{ margin: 0 }}>${e.name} Records ({filtered.length})</h2>`,
-      `        <input value={search} onChange={(ev) => { setSearch(ev.target.value); setPage(1); }} placeholder="Search ${e.name}..." />`,
+      `        <div style={{ display: 'flex', gap: 8 }}>`,
+      `          <input value={search} onChange={(ev) => { setSearch(ev.target.value); setPage(1); }} placeholder="Search ${e.name}..." />`,
+      `          {onCreate && <button type="button" onClick={onCreate}>New ${e.name}</button>}`,
+      `        </div>`,
       `      </div>`,
       `      {error && <p role="alert">{error}</p>}`,
       `      {loading ? <p>Loading ${e.name}...</p> : filtered.length === 0 ? <p>No ${e.name} records found.</p> : (`,
@@ -337,7 +342,7 @@ export function emitFrontendArtifacts(manifest: BusinessManifest) {
       `    </section>`,
       `  );`,
       `}\n`,
-      `export function ${e.name}DetailPage({ id, record: initialRecord, client, onBack }: { id: string; record?: Models.${prefix}${e.name} | null; client?: ${prefix}ApiClient; onBack?: () => void }) {`,
+      `export function ${e.name}DetailPage({ id, record: initialRecord, client, onBack, onEdit }: { id: string; record?: Models.${prefix}${e.name} | null; client?: ${prefix}ApiClient; onBack?: () => void; onEdit?: (id: string) => void }) {`,
       `  const [record, setRecord] = useState<Models.${prefix}${e.name} | null>(initialRecord ?? null);`,
       `  const [loading, setLoading] = useState(false);`,
       `  const [error, setError] = useState('');`,
@@ -356,7 +361,10 @@ export function emitFrontendArtifacts(manifest: BusinessManifest) {
       ``,
       `  return (`,
       `    <section data-entity-detail="${e.name}">`,
-      `      {onBack && <button type="button" onClick={onBack}>Back to ${e.name} List</button>}`,
+      `      <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>`,
+      `        {onBack && <button type="button" onClick={onBack}>Back to ${e.name} List</button>}`,
+      `        {onEdit && record && <button type="button" onClick={() => onEdit(id)}>Edit ${e.name}</button>}`,
+      `      </div>`,
       `      <h2>${e.name} Detail ({id})</h2>`,
       `      {loading && <p>Loading...</p>}`,
       `      {error && <p role="alert">{error}</p>}`,
@@ -372,30 +380,119 @@ export function emitFrontendArtifacts(manifest: BusinessManifest) {
       `    </section>`,
       `  );`,
       `}\n`,
-      `export function ${e.name}CreateForm({ client, onCreated }: { client?: ${prefix}ApiClient; onCreated?: (created: unknown) => void }) {`,
+      `export function ${e.name}CreateForm({ client, onCreated, onCancel }: { client?: ${prefix}ApiClient; onCreated?: (created: unknown) => void; onCancel?: () => void }) {`,
       `  const [draft, setDraft] = useState<Record<string, string>>({});`,
+      `  const [submitting, setSubmitting] = useState(false);`,
       `  const [error, setError] = useState('');`,
       `  async function handleSubmit(ev: React.FormEvent) {`,
       `    ev.preventDefault();`,
-      `    if (!client) return;`,
+      `    if (!client || submitting) return;`,
       `    const fn = (client as unknown as Record<string, (p?: Record<string, unknown>) => Promise<unknown>>)['${createMethod ? createMethod.charAt(0).toLowerCase() + createMethod.slice(1) : ''}'];`,
       `    if (!fn) return;`,
+      `    setSubmitting(true);`,
+      `    setError('');`,
       `    try {`,
       `      const created = await fn.call(client, draft);`,
       `      onCreated?.(created);`,
-      `    } catch (err) { setError(err instanceof Error ? err.message : String(err)); }`,
+      `    } catch (err) {`,
+      `      setError(err instanceof Error ? err.message : String(err));`,
+      `    } finally {`,
+      `      setSubmitting(false);`,
+      `    }`,
       `  }`,
       `  return (`,
-      `    <form onSubmit={handleSubmit}>`,
+      `    <form onSubmit={handleSubmit} data-entity-create="${e.name}">`,
+      `      <h2>Create ${e.name}</h2>`,
       ...e.fields
         .filter((f) => f.name !== pk)
-        .slice(0, 5)
+        .slice(0, 6)
         .map(
           (f) =>
-            `      <label>${f.name}<input required={${Boolean(f.required)}} value={draft['${f.name}'] ?? ''} onChange={(ev) => setDraft((d) => ({ ...d, '${f.name}': ev.target.value }))} /></label>`
+            `      <label style={{ display: 'grid', gap: 4, marginBottom: 8 }}>${f.name}<input required={${Boolean(f.required)}} value={draft['${f.name}'] ?? ''} onChange={(ev) => setDraft((d) => ({ ...d, '${f.name}': ev.target.value }))} /></label>`
         ),
       `      {error && <p role="alert">{error}</p>}`,
-      `      <button type="submit">Create ${e.name}</button>`,
+      `      <div style={{ display: 'flex', gap: 8 }}>`,
+      `        <button type="submit" disabled={submitting}>{submitting ? 'Saving...' : 'Create ${e.name}'}</button>`,
+      `        {onCancel && <button type="button" onClick={onCancel}>Cancel</button>}`,
+      `      </div>`,
+      `    </form>`,
+      `  );`,
+      `}\n`,
+      `export function ${e.name}EditForm({ id, initialRecord, client, onUpdated, onCancel }: { id: string; initialRecord?: Models.${prefix}${e.name} | null; client?: ${prefix}ApiClient; onUpdated?: (updated: unknown) => void; onCancel?: () => void }) {`,
+      `  const [draft, setDraft] = useState<Record<string, string>>(() => {`,
+      `    const init: Record<string, string> = {};`,
+      `    if (initialRecord) {`,
+      `      for (const [k, v] of Object.entries(initialRecord as unknown as Record<string, unknown>)) {`,
+      `        init[k] = v === null || v === undefined ? '' : String(v);`,
+      `      }`,
+      `    }`,
+      `    return init;`,
+      `  });`,
+      `  const [loading, setLoading] = useState(false);`,
+      `  const [submitting, setSubmitting] = useState(false);`,
+      `  const [conflictError, setConflictError] = useState('');`,
+      `  const [error, setError] = useState('');`,
+      ``,
+      `  useEffect(() => {`,
+      `    if (initialRecord !== undefined || !client || !id) return;`,
+      `    const fn = (client as unknown as Record<string, (p?: Record<string, unknown>) => Promise<unknown>>)['${detailMethod ? detailMethod.charAt(0).toLowerCase() + detailMethod.slice(1) : ''}'];`,
+      `    if (!fn) return;`,
+      `    setLoading(true);`,
+      `    fn.call(client, { id })`,
+      `      .then((res) => {`,
+      `        if (res && typeof res === 'object') {`,
+      `          const next: Record<string, string> = {};`,
+      `          for (const [k, v] of Object.entries(res as Record<string, unknown>)) {`,
+      `            next[k] = v === null || v === undefined ? '' : String(v);`,
+      `          }`,
+      `          setDraft(next);`,
+      `        }`,
+      `      })`,
+      `      .catch((err) => setError(err instanceof Error ? err.message : String(err)))`,
+      `      .finally(() => setLoading(false));`,
+      `  }, [id, initialRecord, client]);`,
+      ``,
+      `  async function handleSubmit(ev: React.FormEvent) {`,
+      `    ev.preventDefault();`,
+      `    if (!client || submitting) return;`,
+      `    const fn = (client as unknown as Record<string, (p?: Record<string, unknown>) => Promise<unknown>>)['${updateMethod ? updateMethod.charAt(0).toLowerCase() + updateMethod.slice(1) : ''}'];`,
+      `    if (!fn) return;`,
+      `    setSubmitting(true);`,
+      `    setError('');`,
+      `    setConflictError('');`,
+      `    try {`,
+      `      const updated = await fn.call(client, { id, ...draft });`,
+      `      onUpdated?.(updated);`,
+      `    } catch (err) {`,
+      `      const status = (err as { status?: number })?.status;`,
+      `      if (status === 409) {`,
+      `        // Keep draft intact on 409 concurrency conflict so the user can compare and retry`,
+      `        setConflictError('409 Conflict: Record was modified concurrently. Your unsaved edits have been preserved.');`,
+      `      } else {`,
+      `        setError(err instanceof Error ? err.message : String(err));`,
+      `      }`,
+      `    } finally {`,
+      `      setSubmitting(false);`,
+      `    }`,
+      `  }`,
+      ``,
+      `  return (`,
+      `    <form onSubmit={handleSubmit} data-entity-edit="${e.name}">`,
+      `      <h2>Edit ${e.name} ({id})</h2>`,
+      `      {loading && <p>Loading record...</p>}`,
+      `      {conflictError && <p role="alert" style={{ color: '#b42318', fontWeight: 600 }}>{conflictError}</p>}`,
+      ...e.fields
+        .filter((f) => f.name !== pk)
+        .slice(0, 6)
+        .map(
+          (f) =>
+            `      <label style={{ display: 'grid', gap: 4, marginBottom: 8 }}>${f.name}<input required={${Boolean(f.required)}} value={draft['${f.name}'] ?? ''} onChange={(ev) => setDraft((d) => ({ ...d, '${f.name}': ev.target.value }))} /></label>`
+        ),
+      `      {error && <p role="alert">{error}</p>}`,
+      `      <div style={{ display: 'flex', gap: 8 }}>`,
+      `        <button type="submit" disabled={submitting || loading}>{submitting ? 'Saving...' : 'Save ${e.name}'}</button>`,
+      `        {onCancel && <button type="button" onClick={onCancel}>Cancel</button>}`,
+      `      </div>`,
       `    </form>`,
       `  );`,
       `}\n`
@@ -507,9 +604,12 @@ import { ${prefix}ApiClient } from './generated/${slug}.client';
 import { ${slug}Resources } from './generated/${slug}.resources';
 import * as Pages from './generated/${slug}.pages';
 
+type PageMode = 'list' | 'detail' | 'create' | 'edit';
+
 export default function App() {
   const client = useMemo(() => new ${prefix}ApiClient('', () => null), []);
   const [activeResource, setActiveResource] = useState(${slug}Resources[0]?.name ?? '');
+  const [mode, setMode] = useState<PageMode>('list');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [flowPayload, setFlowPayload] = useState('{\n  "page": 1,\n  "pageSize": 20,\n  "amount": 1500\n}');
   const [flowResult, setFlowResult] = useState<string>('');
@@ -522,8 +622,11 @@ export default function App() {
 
   const activeMeta = ${slug}Resources.find((r) => r.name === activeResource);
   const entityName = activeMeta?.meta.entity ?? '';
-  const ListComp = (Pages as Record<string, React.ComponentType<{ client?: ${prefix}ApiClient; onSelectId?: (id: string) => void }>>)[entityName + 'ListPage'];
-  const DetailComp = (Pages as Record<string, React.ComponentType<{ id: string; client?: ${prefix}ApiClient; onBack?: () => void }>>)[entityName + 'DetailPage'];
+  const pagesMap = Pages as unknown as Record<string, React.ComponentType<Record<string, unknown>>>;
+  const ListComp = pagesMap[entityName + 'ListPage'];
+  const DetailComp = pagesMap[entityName + 'DetailPage'];
+  const CreateComp = pagesMap[entityName + 'CreateForm'];
+  const EditComp = pagesMap[entityName + 'EditForm'];
 
   async function executeFlow(methodName: string) {
     try {
@@ -547,7 +650,7 @@ export default function App() {
           {${slug}Resources.map((r) => (
             <button
               key={r.name}
-              onClick={() => { setActiveResource(r.name); setSelectedId(null); }}
+              onClick={() => { setActiveResource(r.name); setSelectedId(null); setMode('list'); }}
               style={{
                 textAlign: 'left',
                 padding: '8px 12px',
@@ -563,10 +666,14 @@ export default function App() {
         </nav>
         <main style={{ display: 'grid', gap: 20 }}>
           <section style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 16 }}>
-            {selectedId && DetailComp ? (
-              <DetailComp id={selectedId} client={client} onBack={() => setSelectedId(null)} />
+            {mode === 'create' && CreateComp ? (
+              <CreateComp client={client} onCreated={() => setMode('list')} onCancel={() => setMode('list')} />
+            ) : mode === 'edit' && selectedId && EditComp ? (
+              <EditComp id={selectedId} client={client} onUpdated={() => setMode('detail')} onCancel={() => setMode('detail')} />
+            ) : mode === 'detail' && selectedId && DetailComp ? (
+              <DetailComp id={selectedId} client={client} onBack={() => { setSelectedId(null); setMode('list'); }} onEdit={(id: string) => { setSelectedId(id); setMode('edit'); }} />
             ) : ListComp ? (
-              <ListComp client={client} onSelectId={(id) => setSelectedId(id)} />
+              <ListComp client={client} onSelectId={(id: string) => { setSelectedId(id); setMode('detail'); }} onCreate={() => setMode('create')} />
             ) : (
               <h2 style={{ marginTop: 0, fontSize: 16 }}>Resource: {activeResource}</h2>
             )}

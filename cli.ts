@@ -21,6 +21,7 @@ import {
   MCP_SERVER_INFO,
   MCP_TOOLS,
 } from './backend/mcp/mcp-service.ts';
+import { createProjectManifest, importProjectSource } from './backend/cli/project-commands.ts';
 
 const root = import.meta.dirname || process.cwd();
 const projectsDir = path.join(root, 'business', 'projects');
@@ -110,8 +111,33 @@ async function runMcpStdioServer() {
   }
 }
 
+function readFlag(args: string[], flag: string): string | undefined {
+  const idx = args.indexOf(flag);
+  if (idx >= 0 && idx + 1 < args.length) return args[idx + 1];
+  return undefined;
+}
+
+function hasFlag(args: string[], flag: string): boolean {
+  return args.includes(flag);
+}
+
+function positionalArgs(args: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i];
+    if (token === '--apply' || token === '--stdio' || token === '--help' || token === '-h') continue;
+    if (token.startsWith('--')) {
+      i += 1;
+      continue;
+    }
+    out.push(token);
+  }
+  return out;
+}
+
 async function main() {
-  const [, , command, arg1, arg2] = process.argv;
+  const argv = process.argv.slice(2);
+  const [command, arg1, arg2] = argv;
   if (!command || command === '--help' || command === '-h') {
     console.log(
       [
@@ -119,6 +145,9 @@ async function main() {
         'Usage: tsx cli.ts <command> [args]',
         'Commands:',
         '  list                          List available project manifests',
+        '  projects list                 List available project manifests',
+        '  projects create <slug>        Create a new canonical BusinessManifest (--name, --description, --projects-dir)',
+        '  projects import <source>      Analyze C#/TS/OpenAPI/manifest source (--slug, --name, --apply, --projects-dir)',
         '  validate <slug>               Validate schema and semantic references',
         '  ir <slug>                     Compile manifest to Business IR',
         '  plan <slug>                   Compile deterministic GenerationPlan DAG',
@@ -136,6 +165,82 @@ async function main() {
   const profile = loadProfile();
 
   switch (command) {
+    case 'projects': {
+      const sub = arg1;
+      const subArgs = argv.slice(2);
+      const pos = positionalArgs(subArgs);
+      const targetProjectsDir = path.resolve(readFlag(subArgs, '--projects-dir') || projectsDir);
+
+      if (sub === 'list') {
+        const slugs = fs.existsSync(targetProjectsDir)
+          ? fs
+              .readdirSync(targetProjectsDir)
+              .filter((f) => f.endsWith('.json'))
+              .map((f) => path.basename(f, '.json'))
+              .sort()
+          : [];
+        console.log(JSON.stringify({ projects: slugs }, null, 2));
+        return;
+      }
+
+      if (sub === 'create') {
+        const slug = pos[0];
+        if (!slug) throw new Error('Usage: projects create <slug> [--name <name>] [--description <desc>] [--projects-dir <dir>]');
+        const created = createProjectManifest({
+          slug,
+          name: readFlag(subArgs, '--name'),
+          description: readFlag(subArgs, '--description'),
+          projectsDir: targetProjectsDir,
+        });
+        console.log(JSON.stringify(created, null, 2));
+        return;
+      }
+
+      if (sub === 'import') {
+        const sourcePath = pos[0];
+        if (!sourcePath) throw new Error('Usage: projects import <sourcePath> [--slug <slug>] [--name <name>] [--apply] [--projects-dir <dir>]');
+        const plan = importProjectSource({
+          sourcePath,
+          slug: readFlag(subArgs, '--slug'),
+          name: readFlag(subArgs, '--name'),
+          apply: hasFlag(subArgs, '--apply'),
+          projectsDir: targetProjectsDir,
+        });
+        console.log(JSON.stringify(plan, null, 2));
+        return;
+      }
+
+      throw new Error(`Unknown projects subcommand '${sub ?? ''}'. Use list, create, or import.`);
+    }
+    case 'create': {
+      const subArgs = argv.slice(1);
+      const pos = positionalArgs(subArgs);
+      const slug = pos[0];
+      if (!slug) throw new Error('Usage: create <slug> [--name <name>] [--description <desc>] [--projects-dir <dir>]');
+      const created = createProjectManifest({
+        slug,
+        name: readFlag(subArgs, '--name'),
+        description: readFlag(subArgs, '--description'),
+        projectsDir: path.resolve(readFlag(subArgs, '--projects-dir') || projectsDir),
+      });
+      console.log(JSON.stringify(created, null, 2));
+      return;
+    }
+    case 'import': {
+      const subArgs = argv.slice(1);
+      const pos = positionalArgs(subArgs);
+      const sourcePath = pos[0];
+      if (!sourcePath) throw new Error('Usage: import <sourcePath> [--slug <slug>] [--name <name>] [--apply] [--projects-dir <dir>]');
+      const plan = importProjectSource({
+        sourcePath,
+        slug: readFlag(subArgs, '--slug'),
+        name: readFlag(subArgs, '--name'),
+        apply: hasFlag(subArgs, '--apply'),
+        projectsDir: path.resolve(readFlag(subArgs, '--projects-dir') || projectsDir),
+      });
+      console.log(JSON.stringify(plan, null, 2));
+      return;
+    }
     case 'list': {
       const slugs = fs
         .readdirSync(projectsDir)

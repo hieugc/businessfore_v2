@@ -15,9 +15,11 @@ import {
   validateManifest,
 } from '../compiler/index.ts';
 import type { BusinessFlowDef, BusinessManifest } from '../compiler/contracts.ts';
-import { DEFAULT_PROFILE, ROLE_RANK, toProjectSummary } from '../control-api/domain/models.ts';
-import type { ProjectRecord, ProjectRevision, Role } from '../control-api/domain/models.ts';
+import { DEFAULT_PROFILE, ROLE_RANK, toJobResponse, toProjectSummary } from '../control-api/domain/models.ts';
+import type { GenerationJobRecord, ProjectRecord, ProjectRevision, Role } from '../control-api/domain/models.ts';
+import { buildJobArtifacts } from '../control-api/infrastructure/job-artifacts.ts';
 import type { SqliteWorkspaceStore } from '../control-api/infrastructure/sqlite-store.ts';
+import { GUID_PATTERN } from '../shared/errors.ts';
 
 export const MCP_PROTOCOL_VERSION = '2024-11-05';
 export const MCP_SERVER_INFO = {
@@ -223,6 +225,48 @@ export const MCP_TOOLS: McpToolSpec[] = [
         summary: { type: 'string', description: 'Optional revision commit summary' },
       },
       required: ['projectId', 'manifest'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'businessforge.describe_project',
+    description: 'Return a compact workspace-scoped descriptor (entities, features, workflows, flows, revision & IR digest) without dumping full repository files.',
+    requiredRole: 'Viewer',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string', description: 'Project slug' },
+      },
+      required: ['projectId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'businessforge.create_job',
+    description: 'Create an idempotent generation job with workspace isolation and artifact hashes (requires Editor role).',
+    requiredRole: 'Editor',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string', description: 'Project slug' },
+        idempotencyKey: { type: 'string', description: 'Unique idempotency key (1-200 chars)' },
+        manifestVersion: { type: 'string', description: 'Optional expected manifestVersion guard' },
+        manifestSha256: { type: 'string', description: 'Optional expected manifestSha256 guard' },
+      },
+      required: ['projectId', 'idempotencyKey'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'businessforge.get_job',
+    description: 'Fetch generation job status and artifact metadata within the active workspace.',
+    requiredRole: 'Viewer',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        jobId: { type: 'string', description: 'Generation job UUID' },
+      },
+      required: ['jobId'],
       additionalProperties: false,
     },
   },
@@ -609,6 +653,96 @@ export function executeMcpTool(
       const summary = typeof args.summary === 'string' ? args.summary : undefined;
       const saved = persistManifestRevision(ctx, project, args.manifest as BusinessManifest, summary);
       return { structured: saved, text: JSON.stringify(saved, null, 2) };
+    }
+
+    case 'businessforge.describe_project': {
+      const project = getScopedProject(ctx, args.projectId);
+      const profile = ctx.store.profilesById.get(project.profileId) ?? DEFAULT_PROFILE;
+      const ir = compileBusinessIr(project.manifest);
+      const revs = ctx.store.listRevisions(ctx.workspaceId, project.id);
+      const latestRev = revs.length > 0 ? revs[revs.length - 1] : null;
+      const sourceTree = buildSourceTreePreview(project.manifest, profile, project.settings);
+      const data = {
+        projectId: project.id,
+        name: project.name,
+        description: project.description,
+        workspaceId: ctx.workspaceId,
+        manifestVersion: project.manifestVersion,
+        manifestSha256: project.manifestSha256,
+        profileId: `${profile.id}@${profile.version}`,
+        irDigest: ir.irDigest,
+        latestRevision: latestRev
+          ? { id: latestRev.id, revisionNumber: latestRev.revisionNumber, digest: latestRev.digest, createdAt: latestRev.createdAt }
+          : null,
+        entityIds: project.manifest.entities.map((e) => e.name),
+        featureIds: (project.manifest.features ?? []).map((f) => f.id),
+        workflowIds: (project.manifest.workflows ?? []).map((w) => w.id),
+        flowIds: (project.manifest.flows ?? []).map((fl) => fl.id),
+        sourceTreeEntryCount: sourceTree.length,
+      };
+      return { structured: data, text: JSON.stringify(data, null, 2) };
+    }
+
+    case 'businessforge.create_job': {
+      const project = getScopedProject(ctx, args.projectId);
+      const rawKey = typeof args.idempotencyKey === 'string' ? args.idempotencyKey.trim() : '';
+      if (!rawKey || rawKey.length > 200) {
+        throw { code: -32602, message: 'Invalid params: idempotencyKey (1-200 chars) is required.' };
+      }
+      if (args.manifestVersion !== undefined && args.manifestVersion !== project.manifestVersion) {
+        throw { code: -32602, message: 'Manifest version does not match current project artifact.' };
+      }
+      if (
+        args.manifestSha256 !== undefined &&
+        String(args.manifestSha256).toLowerCase() !== project.manifestSha256
+      ) {
+        throw { code: -32602, message: 'Manifest sha256 does not match current project artifact.' };
+      }
+
+      const fingerprint = sha256Hex(`${project.id}\n${project.manifestVersion}\n${project.manifestSha256}`);
+      const existing = ctx.store.getJobByIdempotencyKey(ctx.workspaceId, rawKey);
+      if (existing) {
+        if (existing.requestFingerprint !== fingerprint) {
+          throw { code: -32003, message: 'Idempotency-Key was already used for a different request.' };
+        }
+        const data = { replayed: true, job: toJobResponse(existing) };
+        return { structured: data, text: JSON.stringify(data, null, 2) };
+      }
+
+      const profile = ctx.store.profilesById.get(project.profileId) ?? DEFAULT_PROFILE;
+      const fixtures = ctx.store.fixturesByProject.get(project.id) ?? null;
+      const now = new Date().toISOString();
+      const job: GenerationJobRecord = {
+        id: crypto.randomUUID(),
+        workspaceId: ctx.workspaceId,
+        idempotencyKey: rawKey,
+        requestFingerprint: fingerprint,
+        status: 'Completed',
+        projectId: project.id,
+        manifestVersion: project.manifestVersion,
+        manifestSha256: project.manifestSha256,
+        attemptCount: 1,
+        createdAt: now,
+        claimedAt: now,
+        completedAt: now,
+        artifacts: buildJobArtifacts(project, profile, fixtures, false),
+      };
+      ctx.store.insertJob(job);
+      const data = { replayed: false, job: toJobResponse(job) };
+      return { structured: data, text: JSON.stringify(data, null, 2) };
+    }
+
+    case 'businessforge.get_job': {
+      const jobId = typeof args.jobId === 'string' ? args.jobId.trim() : '';
+      if (!GUID_PATTERN.test(jobId)) {
+        throw { code: -32602, message: 'Invalid params: jobId must be a valid UUID.' };
+      }
+      const job = ctx.store.getJobById(jobId, ctx.workspaceId);
+      if (!job) {
+        throw { code: -32002, message: `Generation job '${jobId}' was not found in active workspace '${ctx.workspaceId}'.` };
+      }
+      const data = toJobResponse(job);
+      return { structured: data, text: JSON.stringify(data, null, 2) };
     }
 
     default:
