@@ -147,5 +147,6 @@ test('full ControlApi lifecycle covers auth, manifests, revisions, codegen, simu
     assert.notEqual(ffData.remoteMainSha, preview.remoteMainSha);
   } finally {
     await new Promise((resolve) => server.close(resolve));
+    app.store?.close();
   }
 });

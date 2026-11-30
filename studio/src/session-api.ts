@@ -205,6 +205,61 @@ export type RuleDef = {
   examples?: RuleExampleDef[];
 };
 
+export type FlowOperatorKind =
+  | 'start'
+  | 'variable'
+  | 'condition'
+  | 'execution'
+  | 'validation'
+  | 'end';
+
+export type FlowNodeConfig = {
+  triggerMethod?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  triggerPath?: string;
+  entityId?: string;
+  varName?: string;
+  varType?: string;
+  expression?: string;
+  leftOperand?: string;
+  operator?: '==' | '!=' | '>' | '>=' | '<' | '<=' | 'contains' | 'isEmpty';
+  rightOperand?: string;
+  executionKind?: 'save' | 'query' | 'call-feature' | 'external-api' | 'background' | 'compute';
+  target?: string;
+  assignResultTo?: string;
+  ruleId?: string;
+  errorCode?: string;
+  errorMessage?: string;
+  statusCode?: number;
+  outputExpression?: string;
+};
+
+export type FlowNodeDef = {
+  id: string;
+  kind: FlowOperatorKind;
+  label: string;
+  x: number;
+  y: number;
+  config?: FlowNodeConfig;
+};
+
+export type FlowEdgeDef = {
+  id: string;
+  fromNodeId: string;
+  toNodeId: string;
+  branch?: 'default' | 'true' | 'false';
+  label?: string;
+};
+
+export type BusinessFlowDef = {
+  id: string;
+  name: string;
+  featureId?: string;
+  entityId?: string;
+  description?: string;
+  nodes: FlowNodeDef[];
+  edges: FlowEdgeDef[];
+};
+
 export type BusinessManifest = {
   schemaVersion: string;
   project: string;
@@ -215,6 +270,7 @@ export type BusinessManifest = {
   relationships?: RelationshipDef[];
   features?: FeatureDef[];
   workflows?: WorkflowDef[];
+  flows?: BusinessFlowDef[];
   roles?: RoleDef[];
   grants?: GrantDef[];
   rules?: RuleDef[];
@@ -416,6 +472,16 @@ export type SimulationResponse = {
   };
   customRuleResult: { ruleId: string; given: unknown; valid: boolean; errorCode?: string; message?: string } | null;
   customWorkflowResult: { workflowId: string; currentStateId: string; triggerId: string; allowed: boolean; nextStateId: string; errorCode?: string; reason: string } | null;
+  flowSimulationResult?: {
+    flowId: string;
+    outcome: 'completed' | 'rejected' | 'error';
+    statusCode: number;
+    visitedNodeIds: string[];
+    visitedEdgeIds: string[];
+    stepsTrace: Array<{ nodeId: string; kind: string; label: string; detail: string; branchTaken?: string }>;
+    finalVariables: Record<string, unknown>;
+    output: unknown;
+  } | null;
 };
 
 export type PublicationPreview = {
@@ -514,7 +580,15 @@ export function triggerGenerationJob(
 export function runSimulation(
   token: string,
   projectId: string,
-  payload: { ruleId?: string; given?: unknown; workflowId?: string; currentStateId?: string; triggerId?: string } = {},
+  payload: {
+    ruleId?: string;
+    given?: unknown;
+    workflowId?: string;
+    currentStateId?: string;
+    triggerId?: string;
+    flowId?: string;
+    flowInput?: Record<string, unknown>;
+  } = {},
   signal?: AbortSignal
 ): Promise<SimulationResponse> {
   return request(`/api/projects/${encodeURIComponent(projectId)}/simulate`, { method: 'POST', signal, body: JSON.stringify(payload) }, token, fetch);

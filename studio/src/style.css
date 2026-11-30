@@ -544,6 +544,208 @@ tr:hover td {
   padding: 12px;
 }
 
+/* Visual Flow Builder */
+.flow-studio-layout {
+  display: grid;
+  grid-template-columns: 204px minmax(0, 1fr) 304px;
+  gap: 16px;
+  align-items: start;
+}
+
+.operator-palette {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  padding: 14px;
+  display: grid;
+  gap: 8px;
+}
+
+.palette-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 9px 11px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-hairline);
+  border-radius: 7px;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: grab;
+  white-space: normal;
+}
+
+.palette-item:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.palette-item-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.palette-item-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.flow-canvas-wrap {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  overflow: auto;
+  position: relative;
+  min-height: 540px;
+  max-height: 640px;
+}
+
+.flow-canvas-board {
+  position: relative;
+  width: 1720px;
+  height: 580px;
+  background-color: var(--bg-canvas);
+  background-image:
+    linear-gradient(to right, rgba(226, 232, 240, 0.55) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(226, 232, 240, 0.55) 1px, transparent 1px);
+  background-size: 24px 24px;
+  user-select: none;
+}
+
+.flow-svg-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.flow-edge-hit {
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.flow-node {
+  position: absolute;
+  width: 196px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 10px 12px;
+  cursor: grab;
+  display: grid;
+  gap: 4px;
+  z-index: 2;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.flow-node:active {
+  cursor: grabbing;
+}
+
+.flow-node.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.16);
+}
+
+.flow-node.visited {
+  border-color: var(--status-pass);
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.18);
+}
+
+.flow-node-kind {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.flow-node-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flow-node-sub {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flow-ports-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.flow-port-btn {
+  padding: 2px 7px;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  border-radius: 5px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.flow-port-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.flow-port-btn.branch-true {
+  color: var(--status-pass);
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+
+.flow-port-btn.branch-false {
+  color: var(--status-fail);
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.flow-port-btn.active-source {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.flow-inspector {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+
+@media (max-width: 1120px) {
+  .flow-studio-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 960px) {
   .studio-body {
     grid-template-columns: 1fr;

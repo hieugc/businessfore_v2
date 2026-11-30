@@ -1,0 +1,67 @@
+export * from '../shared/hash.ts';
+export * from './contracts.ts';
+export * from './validator.ts';
+export * from './ir-diff.ts';
+export * from './planner.ts';
+export * from './graph-simulator.ts';
+
+import type { ArchitectureProfile, BusinessManifest, FixtureFile, ProjectSettings } from './contracts.ts';
+import { compileBusinessIr } from './ir-diff.ts';
+import { checkConformance, compileGenerationPlan } from './planner.ts';
+import { emitCsharpArtifacts } from './emitters/csharp-emitter.ts';
+import { emitFrontendArtifacts } from './emitters/frontend-emitter.ts';
+import { emitSeedSql, emitSqlDdl } from './emitters/sql-emitter.ts';
+import { emitTestAndTraceArtifacts } from './emitters/tests-emitter.ts';
+
+export function emitCodeBundle(
+  manifest: BusinessManifest,
+  settings: ProjectSettings,
+  profile: ArchitectureProfile,
+  fixtures: FixtureFile | null
+) {
+  const ir = compileBusinessIr(manifest);
+  const plan = compileGenerationPlan(ir, profile, settings);
+  const conformance = checkConformance(manifest, profile, settings);
+
+  const sqlDdl = emitSqlDdl(manifest, settings, ir.irDigest);
+  const seedSql = emitSeedSql(manifest, fixtures);
+  const csharp = emitCsharpArtifacts(manifest, profile);
+  const frontend = emitFrontendArtifacts(manifest);
+  const testsAndTrace = emitTestAndTraceArtifacts(manifest, {
+    sqlDdl,
+    csharpModels: csharp.csharpModels,
+    csharpDbContext: csharp.csharpDbContext,
+    csharpEndpoints: csharp.csharpEndpoints,
+    csharpCustomExtensions: csharp.csharpCustomExtensions,
+    typescriptModels: frontend.typescriptModels,
+    typescriptClient: frontend.typescriptClient,
+    reactPages: frontend.reactPages,
+  });
+
+  return {
+    ir,
+    plan,
+    conformance,
+    symbolIndex: testsAndTrace.symbolIndex,
+    sequenceDiagrams: testsAndTrace.sequenceDiagrams,
+    artifacts: {
+      sqlDdl,
+      seedSql,
+      csharpModels: csharp.csharpModels,
+      csharpDbContext: csharp.csharpDbContext,
+      csharpEndpoints: csharp.csharpEndpoints,
+      csharpScaffolding: csharp.csharpScaffolding,
+      csharpCustomExtensions: csharp.csharpCustomExtensions,
+      openApiJson: frontend.openApiJson,
+      typescriptModels: frontend.typescriptModels,
+      typescriptClient: frontend.typescriptClient,
+      refineResources: frontend.refineResources,
+      reactPages: frontend.reactPages,
+      nunitTests: testsAndTrace.nunitTests,
+      playwrightTests: testsAndTrace.playwrightTests,
+      integrationTests: testsAndTrace.integrationTests,
+      generationPlanJson: JSON.stringify(plan, null, 2),
+      conformanceReportJson: JSON.stringify(conformance, null, 2),
+    },
+  };
+}

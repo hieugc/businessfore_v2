@@ -1,6 +1,8 @@
 {
   "schemaVersion": "1.0",
   "project": "hrm",
+  "name": "Human Resources Management",
+  "description": "Employee directory and LeaveRequest approval lifecycle",
   "types": [
     {
       "name": "LeaveStatus",
@@ -25,7 +27,8 @@
         {
           "name": "DisplayName",
           "type": "string",
-          "required": true
+          "required": true,
+          "id": "employee-display-name"
         },
         {
           "name": "IsActive",
@@ -50,12 +53,14 @@
         {
           "name": "StartDate",
           "type": "date",
-          "required": true
+          "required": true,
+          "id": "leave-start-date"
         },
         {
           "name": "EndDate",
           "type": "date",
-          "required": true
+          "required": true,
+          "id": "leave-end-date"
         },
         {
           "name": "Status",
@@ -74,6 +79,261 @@
       "foreignKey": "EmployeeId",
       "inverseName": "Employee",
       "onDelete": "restrict"
+    }
+  ],
+  "features": [
+    {
+      "id": "HRM.EMPLOYEES.LIST",
+      "name": "ListEmployees",
+      "entityId": "Employee",
+      "kind": "query",
+      "implementation": "generated",
+      "input": [],
+      "output": {
+        "id": "employee-list",
+        "name": "Employees",
+        "typeRef": "Employee",
+        "required": true,
+        "collection": true
+      },
+      "api": {
+        "method": "GET",
+        "path": "/api/employees",
+        "operationId": "hrm_employees_list"
+      },
+      "steps": [
+        "authorize",
+        "query"
+      ]
+    },
+    {
+      "id": "HRM.LEAVE.SUBMIT",
+      "name": "SubmitLeaveRequest",
+      "entityId": "LeaveRequest",
+      "kind": "action",
+      "implementation": "custom",
+      "input": [
+        {
+          "id": "leave-request-id",
+          "name": "leaveRequestId",
+          "typeRef": "uuid",
+          "required": true
+        }
+      ],
+      "output": {
+        "id": "leave-request-result",
+        "name": "LeaveRequest",
+        "typeRef": "LeaveRequest",
+        "required": true
+      },
+      "api": {
+        "method": "POST",
+        "path": "/api/leave-requests/{leaveRequestId}/submit",
+        "operationId": "hrm_leave_submit"
+      },
+      "steps": [
+        "authorize",
+        "validate",
+        "save",
+        "background:NotifyManager"
+      ]
+    },
+    {
+      "id": "HRM.LEAVE.APPROVE",
+      "name": "ApproveLeaveRequest",
+      "entityId": "LeaveRequest",
+      "kind": "action",
+      "implementation": "custom",
+      "input": [
+        {
+          "id": "leave-request-id",
+          "name": "leaveRequestId",
+          "typeRef": "uuid",
+          "required": true
+        }
+      ],
+      "output": {
+        "id": "leave-request-result",
+        "name": "LeaveRequest",
+        "typeRef": "LeaveRequest",
+        "required": true
+      },
+      "api": {
+        "method": "POST",
+        "path": "/api/leave-requests/{leaveRequestId}/approve",
+        "operationId": "hrm_leave_approve"
+      },
+      "steps": [
+        "authorize",
+        "validate",
+        "call-feature:CheckLeaveBalance",
+        "save"
+      ]
+    },
+    {
+      "id": "HRM.LEAVE.REJECT",
+      "name": "RejectLeaveRequest",
+      "entityId": "LeaveRequest",
+      "kind": "action",
+      "implementation": "custom",
+      "input": [
+        {
+          "id": "leave-request-id",
+          "name": "leaveRequestId",
+          "typeRef": "uuid",
+          "required": true
+        }
+      ],
+      "output": {
+        "id": "leave-request-result",
+        "name": "LeaveRequest",
+        "typeRef": "LeaveRequest",
+        "required": true
+      },
+      "api": {
+        "method": "POST",
+        "path": "/api/leave-requests/{leaveRequestId}/reject",
+        "operationId": "hrm_leave_reject"
+      },
+      "steps": [
+        "authorize",
+        "validate",
+        "save"
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "id": "HRM.LEAVE.LIFECYCLE",
+      "name": "LeaveRequestLifecycle",
+      "entityId": "LeaveRequest",
+      "statusType": "LeaveStatus",
+      "stateField": "Status",
+      "initialStateId": "Draft",
+      "states": [
+        {
+          "id": "Draft",
+          "terminal": false
+        },
+        {
+          "id": "Submitted",
+          "terminal": false
+        },
+        {
+          "id": "Approved",
+          "terminal": true,
+          "terminalErrorCode": "LEAVE_ALREADY_APPROVED"
+        },
+        {
+          "id": "Rejected",
+          "terminal": true,
+          "terminalErrorCode": "LEAVE_ALREADY_REJECTED"
+        }
+      ],
+      "transitions": [
+        {
+          "id": "SUBMIT",
+          "fromStateId": "Draft",
+          "toStateId": "Submitted",
+          "triggerId": "HRM.LEAVE.SUBMIT",
+          "guardIds": []
+        },
+        {
+          "id": "APPROVE",
+          "fromStateId": "Submitted",
+          "toStateId": "Approved",
+          "triggerId": "HRM.LEAVE.APPROVE",
+          "guardIds": []
+        },
+        {
+          "id": "REJECT",
+          "fromStateId": "Submitted",
+          "toStateId": "Rejected",
+          "triggerId": "HRM.LEAVE.REJECT",
+          "guardIds": []
+        }
+      ]
+    }
+  ],
+  "roles": [
+    {
+      "id": "Viewer",
+      "parents": []
+    },
+    {
+      "id": "Editor",
+      "parents": [
+        "Viewer"
+      ]
+    }
+  ],
+  "grants": [
+    {
+      "roleId": "Viewer",
+      "featureId": "HRM.EMPLOYEES.LIST",
+      "action": "List",
+      "scopeKind": "workspace"
+    },
+    {
+      "roleId": "Editor",
+      "featureId": "HRM.LEAVE.SUBMIT",
+      "action": "Execute",
+      "scopeKind": "owner"
+    },
+    {
+      "roleId": "Editor",
+      "featureId": "HRM.LEAVE.APPROVE",
+      "action": "Execute",
+      "scopeKind": "workspace"
+    },
+    {
+      "roleId": "Editor",
+      "featureId": "HRM.LEAVE.REJECT",
+      "action": "Execute",
+      "scopeKind": "workspace"
+    }
+  ],
+  "rules": [
+    {
+      "id": "EMPLOYEE_DISPLAYNAME_REQUIRED",
+      "entityId": "Employee",
+      "fieldId": "employee-display-name",
+      "kind": "required",
+      "errorCode": "DISPLAY_NAME_REQUIRED",
+      "message": "Employee DisplayName must not be empty",
+      "examples": [
+        {
+          "given": "",
+          "expectedValid": false
+        },
+        {
+          "given": "   ",
+          "expectedValid": false
+        },
+        {
+          "given": "Alice Nguyen",
+          "expectedValid": true
+        }
+      ]
+    },
+    {
+      "id": "LEAVE_STARTDATE_REQUIRED",
+      "entityId": "LeaveRequest",
+      "featureId": "HRM.LEAVE.SUBMIT",
+      "fieldId": "leave-start-date",
+      "kind": "required",
+      "errorCode": "START_DATE_REQUIRED",
+      "message": "LeaveRequest StartDate is required before submission",
+      "examples": [
+        {
+          "given": "",
+          "expectedValid": false
+        },
+        {
+          "given": "2026-12-01",
+          "expectedValid": true
+        }
+      ]
     }
   ]
 }

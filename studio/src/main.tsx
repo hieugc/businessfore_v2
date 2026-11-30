@@ -6,10 +6,11 @@ import { OverviewView } from './components/OverviewView';
 import { SchemaStudioView } from './components/SchemaStudioView';
 import { VisualizationView } from './components/VisualizationView';
 import { CodegenDatabaseView } from './components/CodegenDatabaseView';
+import { FlowBuilderView } from './components/FlowBuilderView';
 import { TestPublishView } from './components/TestPublishView';
 import './style.css';
 
-type SectionId = 'overview' | 'schema' | 'visuals' | 'codegen' | 'tests';
+type SectionId = 'overview' | 'schema' | 'flow' | 'visuals' | 'codegen' | 'tests';
 
 function SignIn({ onLogin }: { onLogin: (session: Session) => void }) {
   const [username, setUsername] = useState('');
@@ -150,6 +151,7 @@ function StudioWorkspace({ session, onSignOut }: { session: Session; onSignOut: 
   const navItems: Array<{ id: SectionId; label: string }> = [
     { id: 'overview', label: 'Overview' },
     { id: 'schema', label: 'Schema Studio' },
+    { id: 'flow', label: 'Flow Builder' },
     { id: 'visuals', label: 'ERD & Graphs' },
     { id: 'codegen', label: 'Code & Database' },
     { id: 'tests', label: 'Tests & Release' },
@@ -240,6 +242,20 @@ function StudioWorkspace({ session, onSignOut }: { session: Session; onSignOut: 
               onSaved={() => {
                 setRefreshTick((n) => n + 1);
                 setBundleTick((n) => n + 1);
+              }}
+            />
+          )}
+          {section === 'flow' && (
+            <FlowBuilderView
+              session={session}
+              bundle={bundle}
+              onSaved={() => {
+                setRefreshTick((n) => n + 1);
+                setBundleTick((n) => n + 1);
+              }}
+              onJumpToCodegen={(tab) => {
+                setCodegenTab(tab);
+                setSection('codegen');
               }}
             />
           )}

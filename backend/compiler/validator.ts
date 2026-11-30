@@ -1,0 +1,372 @@
+import type {
+  BusinessManifest,
+  CustomTypeDef,
+  EntityDef,
+  FeatureDef,
+  FieldDef,
+  ValidationIssue,
+  ValidationResult,
+} from './contracts.ts';
+
+const PRIMITIVE_TYPES = new Set([
+  'uuid',
+  'string',
+  'int',
+  'long',
+  'decimal',
+  'bool',
+  'boolean',
+  'date',
+  'datetime',
+  'timestamp',
+]);
+
+const IDENTIFIER_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+export function validateManifest(manifest: BusinessManifest): ValidationResult {
+  const errors: ValidationIssue[] = [];
+  const warnings: ValidationIssue[] = [];
+
+  if (manifest.schemaVersion !== '1.0') {
+    errors.push({
+      severity: 'error',
+      code: 'SCHEMA_VERSION',
+      path: 'schemaVersion',
+      message: `Unsupported schemaVersion '${manifest.schemaVersion}'. Expected '1.0'.`,
+    });
+  }
+
+  if (!manifest.project || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(manifest.project)) {
+    errors.push({
+      severity: 'error',
+      code: 'INVALID_PROJECT_ID',
+      path: 'project',
+      message: 'Project id must be a valid lowercase slug.',
+    });
+  }
+
+  const customTypes = new Map<string, CustomTypeDef>();
+  for (const [idx, t] of (manifest.types ?? []).entries()) {
+    if (!IDENTIFIER_RE.test(t.name)) {
+      errors.push({
+        severity: 'error',
+        code: 'INVALID_TYPE_NAME',
+        path: `types[${idx}].name`,
+        message: `Type name '${t.name}' must be a valid identifier.`,
+      });
+    }
+    if (customTypes.has(t.name)) {
+      errors.push({
+        severity: 'error',
+        code: 'DUPLICATE_TYPE',
+        path: `types[${idx}].name`,
+        message: `Duplicate type '${t.name}'.`,
+      });
+    }
+    customTypes.set(t.name, t);
+    if ((t.kind === 'enum' || t.kind === 'constants') && !(t.values?.length || t.members?.length)) {
+      errors.push({
+        severity: 'error',
+        code: 'EMPTY_ENUM_VALUES',
+        path: `types[${idx}]`,
+        message: `Type '${t.name}' (${t.kind}) requires at least one value or member.`,
+      });
+    }
+  }
+
+  const entitiesByName = new Map<string, EntityDef>();
+  const fieldsById = new Map<string, { entity: string; field: FieldDef }>();
+
+  for (const [eIdx, entity] of (manifest.entities ?? []).entries()) {
+    if (!IDENTIFIER_RE.test(entity.name)) {
+      errors.push({
+        severity: 'error',
+        code: 'INVALID_ENTITY_NAME',
+        path: `entities[${eIdx}].name`,
+        message: `Entity name '${entity.name}' must be a valid identifier.`,
+      });
+    }
+    if (entitiesByName.has(entity.name)) {
+      errors.push({
+        severity: 'error',
+        code: 'DUPLICATE_ENTITY',
+        path: `entities[${eIdx}].name`,
+        message: `Duplicate entity '${entity.name}'.`,
+      });
+    }
+    entitiesByName.set(entity.name, entity);
+
+    const fieldNames = new Set<string>();
+    for (const [fIdx, field] of (entity.fields ?? []).entries()) {
+      if (!IDENTIFIER_RE.test(field.name)) {
+        errors.push({
+          severity: 'error',
+          code: 'INVALID_FIELD_NAME',
+          path: `entities[${eIdx}].fields[${fIdx}].name`,
+          message: `Field name '${field.name}' on '${entity.name}' is invalid.`,
+        });
+      }
+      if (fieldNames.has(field.name)) {
+        errors.push({
+          severity: 'error',
+          code: 'DUPLICATE_FIELD',
+          path: `entities[${eIdx}].fields[${fIdx}].name`,
+          message: `Duplicate field '${field.name}' on entity '${entity.name}'.`,
+        });
+      }
+      fieldNames.add(field.name);
+
+      if (!PRIMITIVE_TYPES.has(field.type) && !customTypes.has(field.type)) {
+        errors.push({
+          severity: 'error',
+          code: 'UNKNOWN_FIELD_TYPE',
+          path: `entities[${eIdx}].fields[${fIdx}].type`,
+          message: `Field '${entity.name}.${field.name}' references unknown type '${field.type}'.`,
+        });
+      }
+      if (field.id) {
+        fieldsById.set(field.id, { entity: entity.name, field });
+      }
+    }
+
+    if (!entity.fields.some((f) => f.name === (entity.primaryKey || 'Id'))) {
+      warnings.push({
+        severity: 'warning',
+        code: 'MISSING_PRIMARY_KEY',
+        path: `entities[${eIdx}]`,
+        message: `Entity '${entity.name}' does not explicitly declare primary key field '${entity.primaryKey || 'Id'}'.`,
+      });
+    }
+  }
+
+  for (const [rIdx, rel] of (manifest.relationships ?? []).entries()) {
+    const fromEnt = entitiesByName.get(rel.from);
+    const toEnt = entitiesByName.get(rel.to);
+    if (!fromEnt) {
+      errors.push({
+        severity: 'error',
+        code: 'REL_UNKNOWN_FROM',
+        path: `relationships[${rIdx}].from`,
+        message: `Relationship '${rel.name}' references unknown source entity '${rel.from}'.`,
+      });
+    }
+    if (!toEnt) {
+      errors.push({
+        severity: 'error',
+        code: 'REL_UNKNOWN_TO',
+        path: `relationships[${rIdx}].to`,
+        message: `Relationship '${rel.name}' references unknown target entity '${rel.to}'.`,
+      });
+    }
+    if (rel.cardinality === 'manyToMany' && !rel.joinTable) {
+      errors.push({
+        severity: 'error',
+        code: 'REL_MISSING_JOIN_TABLE',
+        path: `relationships[${rIdx}].joinTable`,
+        message: `Many-to-many relationship '${rel.name}' requires joinTable.`,
+      });
+    }
+    if (rel.cardinality !== 'manyToMany') {
+      if (!rel.foreignKey) {
+        errors.push({
+          severity: 'error',
+          code: 'REL_MISSING_FK',
+          path: `relationships[${rIdx}].foreignKey`,
+          message: `Relationship '${rel.name}' requires foreignKey.`,
+        });
+      } else if (toEnt && rel.cardinality === 'oneToMany' && !toEnt.fields.some((f) => f.name === rel.foreignKey)) {
+        errors.push({
+          severity: 'error',
+          code: 'REL_FK_FIELD_MISSING',
+          path: `relationships[${rIdx}].foreignKey`,
+          message: `Foreign key '${rel.foreignKey}' not found on target entity '${rel.to}'.`,
+        });
+      }
+    }
+  }
+
+  const featuresById = new Map<string, FeatureDef>();
+  for (const [idx, feat] of (manifest.features ?? []).entries()) {
+    if (featuresById.has(feat.id)) {
+      errors.push({
+        severity: 'error',
+        code: 'DUPLICATE_FEATURE',
+        path: `features[${idx}].id`,
+        message: `Duplicate feature ID '${feat.id}'.`,
+      });
+    }
+    featuresById.set(feat.id, feat);
+    if (feat.entityId && !entitiesByName.has(feat.entityId)) {
+      errors.push({
+        severity: 'error',
+        code: 'FEATURE_UNKNOWN_ENTITY',
+        path: `features[${idx}].entityId`,
+        message: `Feature '${feat.id}' references unknown entity '${feat.entityId}'.`,
+      });
+    }
+  }
+
+  for (const [wIdx, wf] of (manifest.workflows ?? []).entries()) {
+    const ent = entitiesByName.get(wf.entityId);
+    if (!ent) {
+      errors.push({
+        severity: 'error',
+        code: 'WF_UNKNOWN_ENTITY',
+        path: `workflows[${wIdx}].entityId`,
+        message: `Workflow '${wf.id}' references unknown entity '${wf.entityId}'.`,
+      });
+    } else if (!ent.fields.some((f) => f.name === wf.stateField)) {
+      errors.push({
+        severity: 'error',
+        code: 'WF_UNKNOWN_STATE_FIELD',
+        path: `workflows[${wIdx}].stateField`,
+        message: `Workflow '${wf.id}' stateField '${wf.stateField}' missing on '${wf.entityId}'.`,
+      });
+    }
+
+    const stateIds = new Set(wf.states.map((s) => s.id));
+    if (!stateIds.has(wf.initialStateId)) {
+      errors.push({
+        severity: 'error',
+        code: 'WF_INVALID_INITIAL',
+        path: `workflows[${wIdx}].initialStateId`,
+        message: `Initial state '${wf.initialStateId}' is not declared in workflow '${wf.id}'.`,
+      });
+    }
+    for (const [tIdx, tr] of wf.transitions.entries()) {
+      if (!stateIds.has(tr.fromStateId) || !stateIds.has(tr.toStateId)) {
+        errors.push({
+          severity: 'error',
+          code: 'WF_INVALID_TRANSITION_STATE',
+          path: `workflows[${wIdx}].transitions[${tIdx}]`,
+          message: `Transition '${tr.id}' references undeclared state.`,
+        });
+      }
+      if (!featuresById.has(tr.triggerId)) {
+        warnings.push({
+          severity: 'warning',
+          code: 'WF_UNBOUND_TRIGGER',
+          path: `workflows[${wIdx}].transitions[${tIdx}].triggerId`,
+          message: `Transition '${tr.id}' trigger '${tr.triggerId}' has no matching feature.`,
+        });
+      }
+    }
+  }
+
+  const rolesById = new Set((manifest.roles ?? []).map((r) => r.id));
+  for (const [gIdx, grant] of (manifest.grants ?? []).entries()) {
+    if (!rolesById.has(grant.roleId)) {
+      errors.push({
+        severity: 'error',
+        code: 'GRANT_UNKNOWN_ROLE',
+        path: `grants[${gIdx}].roleId`,
+        message: `Grant references undeclared role '${grant.roleId}'.`,
+      });
+    }
+    if (!featuresById.has(grant.featureId)) {
+      errors.push({
+        severity: 'error',
+        code: 'GRANT_UNKNOWN_FEATURE',
+        path: `grants[${gIdx}].featureId`,
+        message: `Grant references undeclared feature '${grant.featureId}'.`,
+      });
+    }
+  }
+
+  for (const [rIdx, rule] of (manifest.rules ?? []).entries()) {
+    if (!entitiesByName.has(rule.entityId)) {
+      errors.push({
+        severity: 'error',
+        code: 'RULE_UNKNOWN_ENTITY',
+        path: `rules[${rIdx}].entityId`,
+        message: `Rule '${rule.id}' references unknown entity '${rule.entityId}'.`,
+      });
+    }
+    if (rule.fieldId && !fieldsById.has(rule.fieldId)) {
+      const entity = entitiesByName.get(rule.entityId);
+      if (!entity || !entity.fields.some((f) => f.name === rule.fieldId)) {
+        warnings.push({
+          severity: 'warning',
+          code: 'RULE_FIELD_UNRESOLVED',
+          path: `rules[${rIdx}].fieldId`,
+          message: `Rule '${rule.id}' fieldId '${rule.fieldId}' did not match a field id or name.`,
+        });
+      }
+    }
+    if (rule.isAsync) {
+      warnings.push({
+        severity: 'warning',
+        code: 'ASYNC_RULE_REVIEW',
+        path: `rules[${rIdx}]`,
+        message: `Async custom rule '${rule.id}' relies on fixture '${rule.fixtureId || 'unassigned'}' for verification.`,
+      });
+    }
+  }
+
+  const flowIds = new Set<string>();
+  for (const [flIdx, flow] of (manifest.flows ?? []).entries()) {
+    if (flowIds.has(flow.id)) {
+      errors.push({
+        severity: 'error',
+        code: 'DUPLICATE_FLOW',
+        path: `flows[${flIdx}].id`,
+        message: `Duplicate flow ID '${flow.id}'.`,
+      });
+    }
+    flowIds.add(flow.id);
+
+    const nodeMap = new Map(flow.nodes.map((n) => [n.id, n]));
+    const starts = flow.nodes.filter((n) => n.kind === 'start');
+    const ends = flow.nodes.filter((n) => n.kind === 'end');
+
+    if (starts.length !== 1) {
+      errors.push({
+        severity: 'error',
+        code: 'FLOW_START_COUNT',
+        path: `flows[${flIdx}].nodes`,
+        message: `Flow '${flow.name}' must have exactly 1 Start operator (found ${starts.length}).`,
+      });
+    }
+    if (ends.length < 1) {
+      errors.push({
+        severity: 'error',
+        code: 'FLOW_MISSING_END',
+        path: `flows[${flIdx}].nodes`,
+        message: `Flow '${flow.name}' requires at least 1 End operator.`,
+      });
+    }
+
+    for (const [eIdx, edge] of flow.edges.entries()) {
+      if (!nodeMap.has(edge.fromNodeId) || !nodeMap.has(edge.toNodeId)) {
+        errors.push({
+          severity: 'error',
+          code: 'FLOW_DANGLING_EDGE',
+          path: `flows[${flIdx}].edges[${eIdx}]`,
+          message: `Edge '${edge.id}' in flow '${flow.name}' references missing node.`,
+        });
+      }
+    }
+
+    for (const node of flow.nodes) {
+      if (node.kind === 'condition') {
+        const out = flow.edges.filter((e) => e.fromNodeId === node.id);
+        const hasTrue = out.some((e) => e.branch === 'true' || !e.branch || e.branch === 'default');
+        const hasFalse = out.some((e) => e.branch === 'false');
+        if (!hasTrue || !hasFalse) {
+          warnings.push({
+            severity: 'warning',
+            code: 'FLOW_INCOMPLETE_BRANCH',
+            path: `flows[${flIdx}].nodes.${node.id}`,
+            message: `If/Else node '${node.label}' in '${flow.name}' should connect both True and False branches.`,
+          });
+        }
+      }
+    }
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    warnings,
+  };
+}

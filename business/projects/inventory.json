@@ -1,6 +1,8 @@
 {
   "schemaVersion": "1.0",
   "project": "inventory",
+  "name": "Inventory & Stock Control",
+  "description": "Product SKU catalog and StockItem reservation lifecycle",
   "types": [
     {
       "name": "StockStatus",
@@ -25,14 +27,16 @@
           "name": "Sku",
           "type": "string",
           "required": true,
-          "unique": true
+          "unique": true,
+          "id": "product-sku"
         },
         {
           "name": "Price",
           "type": "decimal",
           "required": true,
           "precision": 18,
-          "scale": 2
+          "scale": 2,
+          "id": "product-price"
         }
       ]
     },
@@ -52,7 +56,8 @@
         {
           "name": "Quantity",
           "type": "int",
-          "required": true
+          "required": true,
+          "id": "stock-quantity"
         },
         {
           "name": "Status",
@@ -71,6 +76,239 @@
       "foreignKey": "ProductId",
       "inverseName": "Product",
       "onDelete": "restrict"
+    }
+  ],
+  "features": [
+    {
+      "id": "INV.PRODUCTS.LIST",
+      "name": "ListProducts",
+      "entityId": "Product",
+      "kind": "query",
+      "implementation": "generated",
+      "input": [],
+      "output": {
+        "id": "product-list",
+        "name": "Products",
+        "typeRef": "Product",
+        "required": true,
+        "collection": true
+      },
+      "api": {
+        "method": "GET",
+        "path": "/api/products",
+        "operationId": "inv_products_list"
+      },
+      "steps": [
+        "authorize",
+        "query"
+      ]
+    },
+    {
+      "id": "INV.STOCK.RESERVE",
+      "name": "ReserveStockItem",
+      "entityId": "StockItem",
+      "kind": "action",
+      "implementation": "custom",
+      "input": [
+        {
+          "id": "stock-item-id",
+          "name": "stockItemId",
+          "typeRef": "uuid",
+          "required": true
+        }
+      ],
+      "output": {
+        "id": "stock-item-result",
+        "name": "StockItem",
+        "typeRef": "StockItem",
+        "required": true
+      },
+      "api": {
+        "method": "POST",
+        "path": "/api/stock-items/{stockItemId}/reserve",
+        "operationId": "inv_stock_reserve"
+      },
+      "steps": [
+        "authorize",
+        "validate",
+        "save"
+      ]
+    },
+    {
+      "id": "INV.STOCK.DEACTIVATE",
+      "name": "DeactivateStockItem",
+      "entityId": "StockItem",
+      "kind": "action",
+      "implementation": "custom",
+      "input": [
+        {
+          "id": "stock-item-id",
+          "name": "stockItemId",
+          "typeRef": "uuid",
+          "required": true
+        }
+      ],
+      "output": {
+        "id": "stock-item-result",
+        "name": "StockItem",
+        "typeRef": "StockItem",
+        "required": true
+      },
+      "api": {
+        "method": "POST",
+        "path": "/api/stock-items/{stockItemId}/deactivate",
+        "operationId": "inv_stock_deactivate"
+      },
+      "steps": [
+        "authorize",
+        "validate",
+        "save",
+        "background:AuditStockChange"
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "id": "INV.STOCK.LIFECYCLE",
+      "name": "StockItemLifecycle",
+      "entityId": "StockItem",
+      "statusType": "StockStatus",
+      "stateField": "Status",
+      "initialStateId": "Available",
+      "states": [
+        {
+          "id": "Available",
+          "terminal": false
+        },
+        {
+          "id": "Reserved",
+          "terminal": false
+        },
+        {
+          "id": "Unavailable",
+          "terminal": true,
+          "terminalErrorCode": "STOCK_UNAVAILABLE"
+        }
+      ],
+      "transitions": [
+        {
+          "id": "RESERVE",
+          "fromStateId": "Available",
+          "toStateId": "Reserved",
+          "triggerId": "INV.STOCK.RESERVE",
+          "guardIds": []
+        },
+        {
+          "id": "DEACTIVATE",
+          "fromStateId": "Reserved",
+          "toStateId": "Unavailable",
+          "triggerId": "INV.STOCK.DEACTIVATE",
+          "guardIds": []
+        }
+      ]
+    }
+  ],
+  "roles": [
+    {
+      "id": "Viewer",
+      "parents": []
+    },
+    {
+      "id": "Editor",
+      "parents": [
+        "Viewer"
+      ]
+    }
+  ],
+  "grants": [
+    {
+      "roleId": "Viewer",
+      "featureId": "INV.PRODUCTS.LIST",
+      "action": "List",
+      "scopeKind": "workspace"
+    },
+    {
+      "roleId": "Editor",
+      "featureId": "INV.STOCK.RESERVE",
+      "action": "Update",
+      "scopeKind": "workspace"
+    },
+    {
+      "roleId": "Editor",
+      "featureId": "INV.STOCK.DEACTIVATE",
+      "action": "Update",
+      "scopeKind": "workspace"
+    }
+  ],
+  "rules": [
+    {
+      "id": "PRODUCT_PRICE_MIN",
+      "entityId": "Product",
+      "fieldId": "product-price",
+      "kind": "minimum",
+      "operand": 0.01,
+      "errorCode": "PRICE_MIN",
+      "message": "Product price must be greater than zero",
+      "examples": [
+        {
+          "given": 0,
+          "expectedValid": false
+        },
+        {
+          "given": -5,
+          "expectedValid": false
+        },
+        {
+          "given": 0.01,
+          "expectedValid": true
+        },
+        {
+          "given": 129.9,
+          "expectedValid": true
+        }
+      ]
+    },
+    {
+      "id": "STOCK_QUANTITY_MIN",
+      "entityId": "StockItem",
+      "featureId": "INV.STOCK.RESERVE",
+      "fieldId": "stock-quantity",
+      "kind": "minimum",
+      "operand": 0,
+      "errorCode": "QTY_NON_NEGATIVE",
+      "message": "Stock quantity cannot be negative",
+      "examples": [
+        {
+          "given": -1,
+          "expectedValid": false
+        },
+        {
+          "given": 0,
+          "expectedValid": true
+        },
+        {
+          "given": 25,
+          "expectedValid": true
+        }
+      ]
+    },
+    {
+      "id": "PRODUCT_SKU_UNIQUE",
+      "entityId": "Product",
+      "fieldId": "product-sku",
+      "kind": "unique",
+      "errorCode": "SKU_DUPLICATE",
+      "message": "Product SKU must be non-empty and unique",
+      "examples": [
+        {
+          "given": "",
+          "expectedValid": false
+        },
+        {
+          "given": "DEMO-SKU-001",
+          "expectedValid": true
+        }
+      ]
     }
   ]
 }

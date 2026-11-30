@@ -10,5 +10,5 @@
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["server.ts", "compiler.ts", "cli.ts"]
+  "include": ["server.ts", "compiler.ts", "cli.ts", "backend/**/*.ts"]
 }

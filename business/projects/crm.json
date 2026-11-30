@@ -322,5 +322,133 @@
       "errorCode": "EMAIL_DOMAIN_INVALID",
       "message": "Email domain is not permitted"
     }
+  ],
+  "flows": [
+    {
+      "id": "LEAD_QUALIFY_FLOW",
+      "name": "QualifyLeadFlow",
+      "featureId": "CRM.LEADS.QUALIFY",
+      "entityId": "Lead",
+      "description": "Evaluate incoming lead amount, check minimum rule, route high-value leads through HRM check, and persist Lead.",
+      "nodes": [
+        {
+          "id": "n_start",
+          "kind": "start",
+          "label": "Start (POST /api/leads/evaluate)",
+          "x": 40,
+          "y": 190,
+          "config": {
+            "triggerMethod": "POST",
+            "triggerPath": "/api/leads/evaluate",
+            "entityId": "Lead"
+          }
+        },
+        {
+          "id": "n_var",
+          "kind": "variable",
+          "label": "Set leadAmount = input.amount",
+          "x": 270,
+          "y": 190,
+          "config": {
+            "varName": "leadAmount",
+            "varType": "decimal",
+            "expression": "input.amount"
+          }
+        },
+        {
+          "id": "n_val",
+          "kind": "validation",
+          "label": "Validate LEAD_AMOUNT_MIN",
+          "x": 500,
+          "y": 190,
+          "config": {
+            "ruleId": "LEAD_AMOUNT_MIN",
+            "leftOperand": "leadAmount",
+            "errorCode": "AMOUNT_MIN",
+            "errorMessage": "Amount must be zero or greater"
+          }
+        },
+        {
+          "id": "n_cond",
+          "kind": "condition",
+          "label": "If leadAmount >= 1000",
+          "x": 730,
+          "y": 190,
+          "config": {
+            "leftOperand": "leadAmount",
+            "operator": ">=",
+            "rightOperand": "1000"
+          }
+        },
+        {
+          "id": "n_exec_hrm",
+          "kind": "execution",
+          "label": "Call HRM Owner Verify",
+          "x": 980,
+          "y": 75,
+          "config": {
+            "executionKind": "external-api",
+            "target": "HRM",
+            "assignResultTo": "hrmCheck"
+          }
+        },
+        {
+          "id": "n_exec_save_vip",
+          "kind": "execution",
+          "label": "Save VIP Lead",
+          "x": 1220,
+          "y": 75,
+          "config": {
+            "executionKind": "save",
+            "target": "Lead",
+            "assignResultTo": "savedLead"
+          }
+        },
+        {
+          "id": "n_end_vip",
+          "kind": "end",
+          "label": "End 200 (High-Value Qualified)",
+          "x": 1460,
+          "y": 75,
+          "config": {
+            "statusCode": 200,
+            "outputExpression": "\"High-Value Qualified\""
+          }
+        },
+        {
+          "id": "n_exec_save_std",
+          "kind": "execution",
+          "label": "Save Standard Lead",
+          "x": 980,
+          "y": 305,
+          "config": {
+            "executionKind": "save",
+            "target": "Lead",
+            "assignResultTo": "savedLead"
+          }
+        },
+        {
+          "id": "n_end_std",
+          "kind": "end",
+          "label": "End 200 (Standard Lead Saved)",
+          "x": 1220,
+          "y": 305,
+          "config": {
+            "statusCode": 200,
+            "outputExpression": "\"Standard Lead Saved\""
+          }
+        }
+      ],
+      "edges": [
+        { "id": "e1", "fromNodeId": "n_start", "toNodeId": "n_var", "branch": "default" },
+        { "id": "e2", "fromNodeId": "n_var", "toNodeId": "n_val", "branch": "default" },
+        { "id": "e3", "fromNodeId": "n_val", "toNodeId": "n_cond", "branch": "default" },
+        { "id": "e4", "fromNodeId": "n_cond", "toNodeId": "n_exec_hrm", "branch": "true", "label": "True" },
+        { "id": "e5", "fromNodeId": "n_exec_hrm", "toNodeId": "n_exec_save_vip", "branch": "default" },
+        { "id": "e6", "fromNodeId": "n_exec_save_vip", "toNodeId": "n_end_vip", "branch": "default" },
+        { "id": "e7", "fromNodeId": "n_cond", "toNodeId": "n_exec_save_std", "branch": "false", "label": "False" },
+        { "id": "e8", "fromNodeId": "n_exec_save_std", "toNodeId": "n_end_std", "branch": "default" }
+      ]
+    }
   ]
 }
