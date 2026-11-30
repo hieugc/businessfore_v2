@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/04/schema#",
+  "$id": "urn:businessforge:contract:auth-api",
+  "$version": "1.0.0",
+  "title": "Authentication API Contract",
+  "description": "Authentication and token-related endpoints for BusinessForge Control API",
+  "endpoints": [
+    {
+      "method": "POST",
+      "path": "/api/auth/register",
+      "summary": "Register a new user in workspace (admin only)",
+      "auth": "bearer required; Admin role",
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$id": "JsonCreateUserRequest",
+              "type": "object",
+              "required": ["username", "password"],
+              "properties": {
+                "username": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9_-]+$",
+                  "minLength": 2,
+                  "maxLength": 64,
+                  "description": "Username (no spaces)"
+                },
+                "password": {
+                  "type": "string",
+                  "minLength": 6,
+                  "description": "Password (must meet Identity requirements)"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": ["Viewer", "Editor", "Admin"],
+                  "default": "Viewer",
+                  "description": "Assigned role; numeric values are rejected"
+                }
+              }
+            }
+          }
+        }
+      },
+      "responses": {
+        "201": {
+          "description": "User created successfully",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../data-model.md#User",
+                "description": "Created User resource"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Invalid input (invalid username, role, or password)"
+        },
+        "401": {
+          "description": "Missing or invalid bearer token"
+        },
+        "403": {
+          "description": "Authenticated caller is not an Admin"
+        },
+        "409": {
+          "description": "Username already exists in the instance"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/login",
+      "summary": "Authenticate and receive bearer token",
+      "auth": "none required",
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$id": "LoginRequest",
+              "type": "object",
+              "required": ["username", "password"],
+              "properties": {
+                "username": {
+                  "type": "string",
+                  "description": "Username"
+                },
+                "password": {
+                  "type": "string",
+                  "description": "Password"
+                }
+              }
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Login successful",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$id": "LoginResponse",
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "format": "jwt",
+                    "description": "Bearer token (expires in 1 hour)"
+                  },
+                  "user": {
+                    "$id": "LoginUserResponse",
+                    "type": "object",
+                    "required": ["id", "userName", "workspaceId", "role", "createdAt", "isActive"],
+                    "properties": {
+                      "id": { "type": "string" },
+                      "userName": { "type": ["string", "null"] },
+                      "workspaceId": { "type": "string", "format": "uuid" },
+                      "role": { "type": "string", "enum": ["Viewer", "Editor", "Admin"] },
+                      "createdAt": { "type": "string", "format": "date-time" },
+                      "isActive": { "type": "boolean" }
+                    },
+                    "description": "Public authenticated user projection; excludes identity credentials and stamps"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Authentication failed (invalid credentials or membership revoked)"
+        }
+      }
+    }
+  ],
+  "types": {
+    "JsonCreateUserRequest": "POST /api/auth/register request body",
+    "LoginRequest": "POST /api/auth/login request body",
+    "LoginResponse": "POST /api/auth/login response body"
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "schemaVersion": "1.0",
+  "project": "crm",
+  "fixtures": [
+    {
+      "entityId": "Lead",
+      "stableKey": "crm-demo-lead-001",
+      "profile": "demo",
+      "fields": {
+        "Id": "00000000-0000-4000-8000-000000000101",
+        "Name": "Northwind Demo Lead",
+        "Status": "New",
+        "Source": "Website",
+        "Amount": 12500.50
+      }
+    },
+    {
+      "entityId": "Lead",
+      "stableKey": "crm-demo-lead-002",
+      "profile": "demo",
+      "fields": {
+        "Id": "00000000-0000-4000-8000-000000000102",
+        "Name": "Contoso Demo Lead",
+        "Status": "Qualified",
+        "Source": "Referral",
+        "Amount": 8200.00
+      }
+    },
+    {
+      "entityId": "Contact",
+      "stableKey": "crm-demo-contact-001",
+      "profile": "demo",
+      "fields": {
+        "Id": "00000000-0000-4000-8000-000000000201",
+        "Email": "northwind.contact@example.test",
+        "LeadId": "00000000-0000-4000-8000-000000000101"
+      }
+    },
+    {
+      "entityId": "Contact",
+      "stableKey": "crm-demo-contact-002",
+      "profile": "demo",
+      "fields": {
+        "Id": "00000000-0000-4000-8000-000000000202",
+        "Email": "contoso.contact@example.test",
+        "LeadId": "00000000-0000-4000-8000-000000000102"
+      }
+    },
+    {
+      "entityId": "Lead",
+      "stableKey": "crm-test-lead-001",
+      "profile": "test",
+      "fields": {
+        "Id": "00000000-0000-4000-8000-000000000111",
+        "Name": "Test Lead",
+        "Status": "New",
+        "Source": "Campaign",
+        "Amount": 100.00
+      }
+    },
+    {
+      "entityId": "Contact",
+      "stableKey": "crm-test-contact-001",
+      "profile": "test",
+      "fields": {
+        "Id": "00000000-0000-4000-8000-000000000211",
+        "Email": "test.contact@example.test",
+        "LeadId": "00000000-0000-4000-8000-000000000111"
+      }
+    }
+  ]
+}

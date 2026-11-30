@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "allowedLicenses": ["MIT", "Apache-2.0", "PostgreSQL", "ISC", "BSD-3-Clause"],
+  "template": {
+    "name": "Clean.Architecture.Solution.Template",
+    "version": "10.8.0",
+    "license": "MIT",
+    "scope": "scaffolding-time only",
+    "decision": "approved",
+    "rationale": "Pinned official template; generated output is reviewed and template runtime dependencies are not imported automatically."
+  },
+  "templateDependencyEvidence": {
+    "templateVersion": "10.8.0",
+    "probe": "dotnet new ca-sln --name F07TemplateProbe --client-framework React --database postgresql --no-update-check",
+    "dependencies": [
+      {"ecosystem":"nuget","name":"Microsoft.AspNetCore.Identity.EntityFrameworkCore","version":"10.0.5","license":"MIT","scope":"runtime","decision":"approved for generated-template evaluation only","rationale":"Identity persistence package appears in src/Web/Web.csproj and Infrastructure.csproj in template output; not added to BusinessForge runtime."}
+    ],
+    "excludedDependencies": [
+      {"name":"AutoMapper","version":"16.1.1","decision":"excluded","rationale":"Template output uses a license requiring separate commercial review; not adopted."},
+      {"name":"MediatR","version":"14.1.0","decision":"excluded","rationale":"Template output uses RPL-1.5; not adopted."}
+    ]
+  },
+  "resolvedLicenseExceptions": {
+    "npm:caniuse-lite@1.0.30001826": {"license":"CC-BY-4.0","rationale":"Transitive browser compatibility dataset, not executable code; retained through Browserslist for Vite builds.","source":"https://github.com/nuxt/caniuse-lite/blob/main/LICENSE"}
+  },
+  "legacyNugetLicenseOverrides": {
+    "System.Configuration.ConfigurationManager@4.4.0": {"license":"MIT","licenseUrl":"https://github.com/dotnet/corefx/blob/master/LICENSE.TXT","source":"https://github.com/dotnet/corefx/blob/master/LICENSE.TXT"},
+    "System.Security.Cryptography.ProtectedData@4.4.0": {"license":"MIT","licenseUrl":"https://github.com/dotnet/corefx/blob/master/LICENSE.TXT","source":"https://github.com/dotnet/corefx/blob/master/LICENSE.TXT"},
+    "xunit.abstractions@2.0.3": {"license":"Apache-2.0","licenseUrl":"https://raw.githubusercontent.com/xunit/xunit/master/license.txt","source":"https://github.com/xunit/xunit/blob/master/license.txt"}
+  },
+  "decisions": [
+    {"ecosystem":"nuget","name":"Microsoft.AspNetCore.Authentication.JwtBearer","version":"10.0.0","license":"MIT","scope":"runtime","decision":"approved","rationale":"ASP.NET Core JWT bearer authentication integration."},
+    {"ecosystem":"nuget","name":"Microsoft.Extensions.Identity.Core","version":"10.0.0","license":"MIT","scope":"runtime","decision":"approved","rationale":"ASP.NET Core Identity primitives used by authentication services."},
+    {"ecosystem":"nuget","name":"Npgsql.EntityFrameworkCore.PostgreSQL","version":"10.0.3","license":"PostgreSQL","scope":"runtime","decision":"approved","rationale":"EF Core provider required for PostgreSQL metadata persistence."},
+    {"ecosystem":"nuget","name":"OpenTelemetry.Exporter.OpenTelemetryProtocol","version":"1.15.3","license":"Apache-2.0","scope":"runtime","decision":"approved","rationale":"OTLP trace export for worker observability."},
+    {"ecosystem":"nuget","name":"OpenTelemetry.Extensions.Hosting","version":"1.15.3","license":"Apache-2.0","scope":"runtime","decision":"approved","rationale":"OpenTelemetry service registration for the .NET host."},
+    {"ecosystem":"nuget","name":"System.IdentityModel.Tokens.Jwt","version":"8.3.0","license":"MIT","scope":"runtime","decision":"approved","rationale":"JWT token creation and validation primitives."},
+    {"ecosystem":"nuget","name":"NJsonSchema","version":"11.6.1","license":"MIT","scope":"build-tool","decision":"approved","rationale":"Validates Business Definition manifests against the versioned JSON Schema."},
+    {"ecosystem":"nuget","name":"Microsoft.NET.Test.Sdk","version":"17.12.0","license":"MIT","scope":"test","decision":"approved","rationale":"Required .NET test discovery and execution."},
+    {"ecosystem":"nuget","name":"SSH.NET","version":"2026.0.1","license":"MIT","scope":"test","decision":"approved","rationale":"Existing SSH/SFTP adapter test coverage; test-only dependency."},
+    {"ecosystem":"nuget","name":"Testcontainers.PostgreSql","version":"4.10.0","license":"MIT","scope":"test","decision":"approved","rationale":"Disposable PostgreSQL integration fixtures; test-only dependency."},
+    {"ecosystem":"nuget","name":"xunit","version":"2.9.2","license":"Apache-2.0","scope":"test","decision":"approved","rationale":"Unit and integration test framework."},
+    {"ecosystem":"nuget","name":"xunit.runner.visualstudio","version":"3.0.0","license":"Apache-2.0","scope":"test","decision":"approved","rationale":"Visual Studio Test runner adapter for xUnit."},
+    {"ecosystem":"nuget","name":"Microsoft.AspNetCore.Mvc.Testing","version":"10.0.0","license":"MIT","scope":"test","decision":"approved","rationale":"In-process ASP.NET Core integration test host."},
+    {"ecosystem":"nuget","name":"Moq","version":"4.20.72","license":"BSD-3-Clause","scope":"test","decision":"approved","rationale":"Mocking collaborator interfaces in unit tests."},
+    {"ecosystem":"nuget","name":"FluentAssertions","version":"6.12.1","license":"Apache-2.0","scope":"test","decision":"approved","rationale":"Readable assertions for test-only code."},
+    {"ecosystem":"npm","name":"react","version":"19.3.1","license":"MIT","scope":"runtime","decision":"approved","rationale":"Studio UI component runtime."},
+    {"ecosystem":"npm","name":"react-dom","version":"19.3.1","license":"MIT","scope":"runtime","decision":"approved","rationale":"React DOM renderer for the Studio web application."},
+    {"ecosystem":"npm","name":"@types/react","version":"19.3.0","license":"MIT","scope":"development","decision":"approved","rationale":"TypeScript declarations for React."},
+    {"ecosystem":"npm","name":"@types/react-dom","version":"19.3.0","license":"MIT","scope":"development","decision":"approved","rationale":"TypeScript declarations for React DOM."},
+    {"ecosystem":"npm","name":"@vitejs/plugin-react","version":"4.7.0","license":"MIT","scope":"development","decision":"approved","rationale":"Vite integration for React JSX/refresh during development and build."},
+    {"ecosystem":"npm","name":"typescript","version":"5.9.3","license":"Apache-2.0","scope":"development","decision":"approved","rationale":"Type checking and compilation for Studio."},
+    {"ecosystem":"npm","name":"vite","version":"6.4.6","license":"MIT","scope":"development","decision":"approved","rationale":"Studio development server and production bundler."}
+  ]
+}

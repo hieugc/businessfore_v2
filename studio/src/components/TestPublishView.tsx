@@ -1,0 +1,418 @@
+import React, { useEffect, useState } from 'react';
+import {
+  getCodegenBundle,
+  getProjectDiff,
+  getPublicationPreview,
+  listRevisions,
+  runSimulation,
+} from '../session-api';
+import type {
+  DiffResponse,
+  ManifestBundle,
+  ProjectRevision,
+  PublicationPreview,
+  Session,
+  SimulationResponse,
+} from '../session-api';
+
+interface TestPublishViewProps {
+  session: Session;
+  bundle: ManifestBundle | null;
+}
+
+export function TestPublishView({ session, bundle }: TestPublishViewProps) {
+  const canEdit = ['admin', 'editor'].includes(session.role.toLowerCase());
+  const [sim, setSim] = useState<SimulationResponse | null>(null);
+  const [revisions, setRevisions] = useState<ProjectRevision[]>([]);
+  const [diff, setDiff] = useState<DiffResponse | null>(null);
+  const [pub, setPub] = useState<PublicationPreview | null>(null);
+  const [nunitCode, setNunitCode] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  // Interactive simulator state
+  const [selectedRuleId, setSelectedRuleId] = useState('');
+  const [ruleInput, setRuleInput] = useState('');
+  const [wfTrigger, setWfTrigger] = useState('');
+  const [wfState, setWfState] = useState('');
+
+  useEffect(() => {
+    if (!bundle) return;
+    const ctrl = new AbortController();
+    setLoading(true);
+    setError('');
+    setPub(null);
+
+    const rules = bundle.manifest.rules ?? [];
+    setSelectedRuleId(rules[0]?.id ?? '');
+    setRuleInput(rules[0]?.examples?.[0] ? String(rules[0].examples[0].given) : '-1');
+
+    const wfs = bundle.manifest.workflows ?? [];
+    setWfState(wfs[0]?.initialStateId ?? '');
+    setWfTrigger(wfs[0]?.transitions[0]?.triggerId ?? '');
+
+    Promise.all([
+      runSimulation(session.token, bundle.project.id, {}, ctrl.signal),
+      listRevisions(session.token, bundle.project.id, ctrl.signal),
+      getProjectDiff(session.token, bundle.project.id, undefined, undefined, ctrl.signal),
+      getCodegenBundle(session.token, bundle.project.id, ctrl.signal),
+    ])
+      .then(([simRes, revList, diffRes, cg]) => {
+        if (!ctrl.signal.aborted) {
+          setSim(simRes);
+          setRevisions(revList);
+          setDiff(diffRes);
+          setNunitCode(cg.artifacts.nunitTests);
+        }
+      })
+      .catch((err) => {
+        if (!ctrl.signal.aborted) setError(err instanceof Error ? err.message : String(err));
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) setLoading(false);
+      });
+
+    return () => ctrl.abort();
+  }, [bundle, session.token]);
+
+  if (!bundle) {
+    return <div className="surface">Select a project from Overview to run rule simulations, review diffs, and check release readiness.</div>;
+  }
+
+  const workflows = bundle.manifest.workflows ?? [];
+  const rules = bundle.manifest.rules ?? [];
+
+  async function handleSimulateRule(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedRuleId) return;
+    setError('');
+    try {
+      const parsedGiven = ruleInput === '' ? '' : !Number.isNaN(Number(ruleInput)) ? Number(ruleInput) : ruleInput;
+      const res = await runSimulation(session.token, bundle!.project.id, {
+        ruleId: selectedRuleId,
+        given: parsedGiven,
+      });
+      setSim(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function handleSimulateWorkflow(e: React.FormEvent) {
+    e.preventDefault();
+    if (!workflows[0]) return;
+    setError('');
+    try {
+      const res = await runSimulation(session.token, bundle!.project.id, {
+        workflowId: workflows[0].id,
+        currentStateId: wfState,
+        triggerId: wfTrigger,
+      });
+      setSim(res);
+      if (res.customWorkflowResult?.allowed) {
+        setWfState(res.customWorkflowResult.nextStateId);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function handlePublicationPreview() {
+    if (!canEdit) return;
+    setError('');
+    try {
+      setPub(await getPublicationPreview(session.token, bundle!.project.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  return (
+    <div className="section-stack">
+      <div className="page-header">
+        <div>
+          <h1>Test Engine, Revisions & Release Gate</h1>
+          <div className="meta-line">
+            <span>Project: {bundle.project.name}</span>
+            <span aria-hidden="true">·</span>
+            <span className="tabular">{revisions.length} revisions</span>
+            {sim && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className={sim.suite.allPassed ? 'status-pass' : 'status-fail'}>
+                  {sim.suite.passedTests}/{sim.suite.totalTests} Acceptance Checks Passed
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+        {canEdit && (
+          <button onClick={handlePublicationPreview}>
+            Run Release Quality Gate
+          </button>
+        )}
+      </div>
+
+      {error && <p role="alert" className="error-text">{error}</p>}
+
+      {pub && (
+        <section className="surface">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 16 }}>
+                Publication Receipt ({pub.repositorySlug} → {pub.targetBranch})
+              </h2>
+              <div className="meta-line">
+                <span>Mode: {pub.publicationMode}</span>
+                <span aria-hidden="true">·</span>
+                <span className="mono">Candidate SHA: {pub.candidateSha}</span>
+                <span aria-hidden="true">·</span>
+                <span className={pub.readyToPublish ? 'status-pass' : 'status-fail'}>
+                  {pub.readyToPublish ? 'Gate Passed (Ready to Publish)' : 'Gate Blocked'}
+                </span>
+              </div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Quality Gate</th>
+                <th>Details</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pub.qualityGates.map((g) => (
+                <tr key={g.gate}>
+                  <td>{g.gate}</td>
+                  <td className="mono">{g.detail}</td>
+                  <td className={g.passed ? 'status-pass' : 'status-fail'}>{g.passed ? 'Pass' : 'Fail'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {loading ? (
+        <div className="surface">Running acceptance suite and diff engine...</div>
+      ) : (
+        <>
+          {sim && (
+            <div className="grid-2">
+              <section className="surface">
+                <h2 style={{ margin: '0 0 12px', fontSize: 16 }}>Rule Simulation & Acceptance Examples</h2>
+                {sim.suite.ruleResults.length === 0 ? (
+                  <p style={{ color: 'var(--text-muted)' }}>No validation rules with examples defined yet.</p>
+                ) : (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Rule</th>
+                        <th>Kind</th>
+                        <th className="num-col">Passed</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sim.suite.ruleResults.map((r) => (
+                        <tr key={r.ruleId}>
+                          <td className="mono">{r.ruleId}</td>
+                          <td>{r.kind}{r.isAsync ? ' · async' : ''}</td>
+                          <td className="num-col">{r.passedCount}/{r.exampleCount}</td>
+                          <td className={r.passed ? 'status-pass' : 'status-fail'}>{r.passed ? 'Pass' : 'Fail'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+
+                {rules.length > 0 && (
+                  <>
+                    <hr className="divider" />
+                    <form onSubmit={handleSimulateRule} className="form-row">
+                      <label>
+                        Rule
+                        <select value={selectedRuleId} onChange={(e) => setSelectedRuleId(e.target.value)}>
+                          {rules.map((r) => (
+                            <option key={r.id} value={r.id}>{r.id}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Input Value
+                        <input value={ruleInput} onChange={(e) => setRuleInput(e.target.value)} placeholder="e.g. -1 or 100" />
+                      </label>
+                      <div>
+                        <button className="secondary">Simulate Rule</button>
+                      </div>
+                    </form>
+                    {sim.customRuleResult && (
+                      <p className={sim.customRuleResult.valid ? 'success-text' : 'error-text'} style={{ marginTop: 10 }}>
+                        {sim.customRuleResult.ruleId}({String(sim.customRuleResult.given)}):{' '}
+                        {sim.customRuleResult.valid
+                          ? 'Valid'
+                          : `Rejected [${sim.customRuleResult.errorCode}] ${sim.customRuleResult.message}`}
+                      </p>
+                    )}
+                  </>
+                )}
+              </section>
+
+              <section className="surface">
+                <h2 style={{ margin: '0 0 12px', fontSize: 16 }}>Workflow State Transition Simulator</h2>
+                {sim.suite.workflowResults.length === 0 ? (
+                  <p style={{ color: 'var(--text-muted)' }}>No workflow state machines declared for this project.</p>
+                ) : (
+                  <>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Transition Check</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {sim.suite.workflowResults.flatMap((w) =>
+                          w.checks.map((c, idx) => (
+                            <tr key={`${w.workflowId}-${idx}`}>
+                              <td>{c.caseName}</td>
+                              <td className={c.passed ? 'status-pass' : 'status-fail'}>{c.passed ? 'Pass' : 'Fail'}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+
+                    {workflows[0] && (
+                      <>
+                        <hr className="divider" />
+                        <form onSubmit={handleSimulateWorkflow} className="form-row">
+                          <label>
+                            Current State
+                            <select value={wfState} onChange={(e) => setWfState(e.target.value)}>
+                              {workflows[0].states.map((s) => (
+                                <option key={s.id} value={s.id}>{s.id}{s.terminal ? ' (Terminal)' : ''}</option>
+                              ))}
+                            </select>
+                          </label>
+                          <label>
+                            Trigger
+                            <select value={wfTrigger} onChange={(e) => setWfTrigger(e.target.value)}>
+                              {workflows[0].transitions.map((t) => (
+                                <option key={t.id} value={t.triggerId}>{t.triggerId}</option>
+                              ))}
+                            </select>
+                          </label>
+                          <div>
+                            <button className="secondary">Step Transition</button>
+                          </div>
+                        </form>
+                        {sim.customWorkflowResult && (
+                          <p className={sim.customWorkflowResult.allowed ? 'success-text' : 'error-text'} style={{ marginTop: 10 }}>
+                            {sim.customWorkflowResult.reason}
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </>
+                )}
+              </section>
+            </div>
+          )}
+
+          {diff && (
+            <section className="surface">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: 16 }}>Typed Revision Diff & Migration Safety Review</h2>
+                  <div className="meta-line">
+                    <span className="mono">
+                      Rev #{diff.fromRevision.revisionNumber} → Rev #{diff.toRevision.revisionNumber}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span
+                      className={
+                        diff.overallSafety === 'Safe'
+                          ? 'status-pass'
+                          : diff.overallSafety === 'Warning'
+                          ? 'status-warn'
+                          : 'status-fail'
+                      }
+                    >
+                      Classification: {diff.overallSafety}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {diff.changes.length === 0 ? (
+                <p style={{ color: 'var(--text-muted)', marginTop: 0 }}>
+                  No structural changes between Rev #{diff.fromRevision.revisionNumber} and Rev #{diff.toRevision.revisionNumber}. Edit the schema in Designer to generate a revision diff.
+                </p>
+              ) : (
+                <table style={{ marginBottom: 14 }}>
+                  <thead>
+                    <tr>
+                      <th>Category</th>
+                      <th>Change</th>
+                      <th>Target</th>
+                      <th>Detail</th>
+                      <th>Safety</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {diff.changes.map((c, idx) => (
+                      <tr key={idx}>
+                        <td>{c.category}</td>
+                        <td className="mono">{c.kind}</td>
+                        <td className="mono">{c.target}</td>
+                        <td>{c.detail}</td>
+                        <td className={c.safety === 'Safe' ? 'status-pass' : c.safety === 'Warning' ? 'status-warn' : 'status-fail'}>
+                          {c.safety}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+
+              <pre className="code-block">{diff.upSql}</pre>
+            </section>
+          )}
+
+          <div className="grid-2">
+            <section className="surface">
+              <h2 style={{ margin: '0 0 12px', fontSize: 16 }}>Revision History</h2>
+              <table>
+                <thead>
+                  <tr>
+                    <th className="num-col">Rev</th>
+                    <th>Summary</th>
+                    <th>Author</th>
+                    <th>Digest</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {revisions.map((r) => (
+                    <tr key={r.id}>
+                      <td className="num-col">#{r.revisionNumber}</td>
+                      <td>{r.summary}</td>
+                      <td className="mono">{r.createdBy}</td>
+                      <td className="mono">{r.digest.slice(0, 12)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+
+            <section className="surface">
+              <h2 style={{ margin: '0 0 12px', fontSize: 16 }}>Generated NUnit Acceptance Tests</h2>
+              <pre className="code-block" style={{ maxHeight: 280 }}>{nunitCode}</pre>
+            </section>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

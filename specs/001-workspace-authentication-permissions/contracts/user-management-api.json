@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/04/schema#",
+  "$id": "urn:businessforge:contract:user-management-api",
+  "$version": "1.0.0",
+  "title": "User Management API Contract",
+  "description": "Admin user management endpoints for BusinessForge Control API",
+  "permissions": {
+    "listUsers": "RequireAdmin",
+    "createUser": "RequireAdmin",
+    "updateUserRole": "RequireAdmin",
+    "removeUser": "RequireAdmin"
+  },
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/api/users",
+      "summary": "List all users in workspace",
+      "auth": "Must be authenticated and have RequireAdmin policy",
+      "responses": {
+        "200": {
+          "description": "Users returned successfully",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "../../data-model.md#User",
+                  "description": "User resource"
+                }
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Authentication required"
+        },
+        "403": {
+          "description": "Admin privileges required"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/users",
+      "summary": "Create a new user (admin only)",
+      "auth": "Must be authenticated and have RequireAdmin policy",
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$id": "CreateUserRequest",
+              "type": "object",
+              "required": ["username", "password", "role"],
+              "properties": {
+                "username": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9_-]+$",
+                  "minLength": 2,
+                  "maxLength": 64
+                },
+                "password": {
+                  "type": "string",
+                  "minLength": 6
+                },
+                "role": {
+                  "type": "string",
+                  "enum": ["Viewer", "Editor", "Admin"],
+                  "default": "Viewer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "responses": {
+        "201": {
+          "description": "User created",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../data-model.md#User",
+                "description": "Created user"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Invalid input (duplicate username, etc.)"
+        },
+        "403": {
+          "description": "Admin privileges required"
+        }
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/users/{userId}/role",
+      "summary": "Change a user's role (admin only)",
+      "auth": "Must be authenticated and have RequireAdmin policy",
+      "parameters": [
+        {
+          "name": "userId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "User GUID"
+          }
+        }
+      ],
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "enum": ["Viewer", "Editor", "Admin"],
+                  "description": "New role"
+                }
+              },
+              "required": ["role"]
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Role updated",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../data-model.md#User",
+                "description": "Updated user with new role"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Authentication required"
+        },
+        "403": {
+          "description": "Admin privileges required"
+        }
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/users/{userId}",
+      "summary": "Remove a user from workspace (admin only)",
+      "auth": "Must be authenticated and have RequireAdmin policy",
+      "parameters": [
+        {
+          "name": "userId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "User GUID"
+          }
+        }
+      ],
+      "responses": {
+        "204": {
+          "description": "User removed from workspace (membership revoked)"
+        },
+        "401": {
+          "description": "Authentication required"
+        },
+        "403": {
+          "description": "Admin privileges required"
+        }
+      }
+    }
+  ],
+  "types": [
+    {
+      "id": "CreateUserRequest",
+      "description": "Create new user request body",
+      "properties": ["username", "password", "role"]
+    }
+  ]
+}

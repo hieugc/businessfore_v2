@@ -1,0 +1,45 @@
+name: Verify BusinessForge bootstrap
+
+on:
+  push:
+    branches: [main, 'work/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Build and verify on MacBook M3
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET SDK from global.json
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Verify runner environment
+        run: |
+          sw_vers
+          uname -m
+          dotnet --info
+          node --version
+          npm --version
+
+      - name: Bootstrap dependencies and solution
+        run: bash scripts/init.sh
+
+      - name: Verify .NET, TypeScript, model generation and tasks
+        run: bash scripts/verify.sh

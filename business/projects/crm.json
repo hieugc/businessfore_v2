@@ -1,0 +1,326 @@
+{
+  "schemaVersion": "1.0",
+  "project": "crm",
+  "description": "Reference model for CRM — not hardcoded into the engine",
+  "types": [
+    {
+      "name": "LeadStatus",
+      "kind": "enum",
+      "values": [
+        "New",
+        "Qualified",
+        "Converted"
+      ]
+    },
+    {
+      "name": "LeadSource",
+      "kind": "constants",
+      "values": [
+        "Website",
+        "Referral",
+        "Campaign"
+      ]
+    },
+    {
+      "name": "CustomerCode",
+      "kind": "recordStruct",
+      "baseType": "string"
+    }
+  ],
+  "entities": [
+    {
+      "name": "Lead",
+      "fields": [
+        {
+          "name": "Id",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "Name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "Status",
+          "type": "LeadStatus",
+          "required": true
+        },
+        {
+          "name": "Source",
+          "type": "LeadSource",
+          "required": true
+        },
+        {
+          "name": "OwnerId",
+          "type": "uuid",
+          "required": false,
+          "id": "lead-owner-id"
+        },
+        {
+          "id": "lead-amount",
+          "name": "Amount",
+          "type": "decimal",
+          "required": true,
+          "precision": 18,
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "name": "Contact",
+      "fields": [
+        {
+          "name": "Id",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "Email",
+          "type": "string",
+          "required": true,
+          "id": "contact-email",
+          "unique": true
+        },
+        {
+          "name": "CustomerCode",
+          "type": "CustomerCode",
+          "required": false
+        },
+        {
+          "name": "LeadId",
+          "type": "uuid",
+          "required": false
+        }
+      ]
+    }
+  ],
+  "features": [
+    {
+      "id": "CRM.LEADS.ASSIGN",
+      "name": "AssignLead",
+      "implementation": "custom",
+      "steps": [
+        "authorize",
+        "validate",
+        "call-feature:EnsureLeadAssignable",
+        "external-api:HRM",
+        "save",
+        "background:Notify"
+      ],
+      "entityId": "Lead",
+      "kind": "action",
+      "input": [
+        {
+          "id": "lead-id",
+          "name": "leadId",
+          "typeRef": "uuid",
+          "required": true
+        },
+        {
+          "id": "owner-id",
+          "name": "ownerId",
+          "typeRef": "uuid",
+          "required": true
+        }
+      ],
+      "output": {
+        "id": "lead-result",
+        "name": "Lead",
+        "typeRef": "Lead",
+        "required": true
+      },
+      "api": {
+        "method": "POST",
+        "path": "/api/leads/{leadId}/assign",
+        "operationId": "crm_leads_assign"
+      }
+    },
+    {
+      "id": "CRM.LEADS.LIST",
+      "name": "ListLeads",
+      "entityId": "Lead",
+      "kind": "query",
+      "implementation": "generated",
+      "input": [],
+      "output": {
+        "id": "lead-list",
+        "name": "Leads",
+        "typeRef": "Lead",
+        "required": true,
+        "collection": true
+      },
+      "api": {
+        "method": "GET",
+        "path": "/api/leads",
+        "operationId": "crm_leads_list"
+      },
+      "steps": [
+        "authorize",
+        "query"
+      ]
+    },
+    {
+      "id": "CRM.LEADS.QUALIFY",
+      "name": "Qualify",
+      "entityId": "Lead",
+      "kind": "action",
+      "implementation": "custom",
+      "input": [
+        {
+          "id": "lead-id",
+          "name": "leadId",
+          "typeRef": "uuid",
+          "required": true
+        }
+      ],
+      "output": {
+        "id": "lead-result",
+        "name": "Lead",
+        "typeRef": "Lead",
+        "required": true
+      },
+      "steps": [
+        "authorize",
+        "validate",
+        "save"
+      ]
+    },
+    {
+      "id": "CRM.LEADS.CONVERT",
+      "name": "ConvertLead",
+      "entityId": "Lead",
+      "kind": "action",
+      "implementation": "custom",
+      "input": [
+        {
+          "id": "lead-id",
+          "name": "leadId",
+          "typeRef": "uuid",
+          "required": true
+        }
+      ],
+      "output": {
+        "id": "lead-result",
+        "name": "Lead",
+        "typeRef": "Lead",
+        "required": true
+      },
+      "steps": [
+        "authorize",
+        "validate",
+        "save"
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "name": "Contacts",
+      "from": "Lead",
+      "to": "Contact",
+      "cardinality": "oneToMany",
+      "foreignKey": "LeadId",
+      "inverseName": "Lead",
+      "onDelete": "setNull"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "CRM.LEADS.LIFECYCLE",
+      "name": "LeadLifecycle",
+      "entityId": "Lead",
+      "statusType": "LeadStatus",
+      "stateField": "Status",
+      "initialStateId": "New",
+      "states": [
+        {
+          "id": "New",
+          "terminal": false
+        },
+        {
+          "id": "Qualified",
+          "terminal": false
+        },
+        {
+          "id": "Converted",
+          "terminal": true,
+          "terminalErrorCode": "LEAD_TERMINAL"
+        }
+      ],
+      "transitions": [
+        {
+          "id": "QUALIFY",
+          "fromStateId": "New",
+          "toStateId": "Qualified",
+          "triggerId": "CRM.LEADS.QUALIFY",
+          "guardIds": []
+        },
+        {
+          "id": "CONVERT",
+          "fromStateId": "Qualified",
+          "toStateId": "Converted",
+          "triggerId": "CRM.LEADS.CONVERT",
+          "guardIds": []
+        }
+      ]
+    }
+  ],
+  "roles": [
+    {
+      "id": "Viewer",
+      "parents": []
+    },
+    {
+      "id": "Editor",
+      "parents": [
+        "Viewer"
+      ]
+    }
+  ],
+  "grants": [
+    {
+      "roleId": "Viewer",
+      "featureId": "CRM.LEADS.LIST",
+      "action": "List",
+      "scopeKind": "workspace"
+    },
+    {
+      "roleId": "Editor",
+      "featureId": "CRM.LEADS.ASSIGN",
+      "action": "Update",
+      "scopeKind": "workspace"
+    }
+  ],
+  "rules": [
+    {
+      "id": "LEAD_AMOUNT_MIN",
+      "entityId": "Lead",
+      "featureId": "CRM.LEADS.ASSIGN",
+      "fieldId": "lead-amount",
+      "kind": "minimum",
+      "operand": 0,
+      "errorCode": "AMOUNT_MIN",
+      "message": "Amount must be zero or greater",
+      "examples": [
+        {
+          "given": -1,
+          "expectedValid": false
+        },
+        {
+          "given": 0,
+          "expectedValid": true
+        }
+      ]
+    },
+    {
+      "id": "CONTACT_EMAIL_DOMAIN",
+      "entityId": "Contact",
+      "fieldId": "contact-email",
+      "kind": "custom",
+      "isAsync": true,
+      "fixtureId": "contact-email-domain-fixture",
+      "errorCode": "EMAIL_DOMAIN_INVALID",
+      "message": "Email domain is not permitted"
+    }
+  ]
+}

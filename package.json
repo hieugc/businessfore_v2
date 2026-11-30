@@ -1,0 +1,29 @@
+{
+  "name": "businessforge-studio-root",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "studio"
+  ],
+  "scripts": {
+    "dev": "tsx server.ts",
+    "build": "tsc --noEmit && tsc --noEmit -p studio/tsconfig.json && vite build studio",
+    "start": "node server.ts",
+    "lint": "tsc --noEmit && tsc --noEmit -p studio/tsconfig.json",
+    "test": "node --test studio/tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "express": "^5.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}

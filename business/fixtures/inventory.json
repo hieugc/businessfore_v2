@@ -1,0 +1,69 @@
+{
+  "schemaVersion": "1.0",
+  "project": "inventory",
+  "fixtures": [
+    {
+      "entityId": "Product",
+      "stableKey": "inventory-demo-product-001",
+      "profile": "demo",
+      "fields": {
+        "Id": "00000000-0000-4000-8000-000000000501",
+        "Sku": "DEMO-SKU-001",
+        "Price": 129.90
+      }
+    },
+    {
+      "entityId": "Product",
+      "stableKey": "inventory-demo-product-002",
+      "profile": "demo",
+      "fields": {
+        "Id": "00000000-0000-4000-8000-000000000502",
+        "Sku": "DEMO-SKU-002",
+        "Price": 249.00
+      }
+    },
+    {
+      "entityId": "StockItem",
+      "stableKey": "inventory-demo-stock-001",
+      "profile": "demo",
+      "fields": {
+        "Id": "00000000-0000-4000-8000-000000000601",
+        "ProductId": "00000000-0000-4000-8000-000000000501",
+        "Quantity": 25,
+        "Status": "Available"
+      }
+    },
+    {
+      "entityId": "StockItem",
+      "stableKey": "inventory-demo-stock-002",
+      "profile": "demo",
+      "fields": {
+        "Id": "00000000-0000-4000-8000-000000000602",
+        "ProductId": "00000000-0000-4000-8000-000000000502",
+        "Quantity": 8,
+        "Status": "Reserved"
+      }
+    },
+    {
+      "entityId": "Product",
+      "stableKey": "inventory-test-product-001",
+      "profile": "test",
+      "fields": {
+        "Id": "00000000-0000-4000-8000-000000000511",
+        "Sku": "TEST-SKU-001",
+        "Price": 1.00
+      }
+    },
+    {
+      "entityId": "StockItem",
+      "stableKey": "inventory-test-stock-001",
+      "profile": "test",
+      "fields": {
+        "Id": "00000000-0000-4000-8000-000000000611",
+        "ProductId": "00000000-0000-4000-8000-000000000511",
+        "Quantity": 1,
+        "Status": "Available"
+      }
+    }
+  ]
+}

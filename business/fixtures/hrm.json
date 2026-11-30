@@ -1,0 +1,72 @@
+{
+  "schemaVersion": "1.0",
+  "project": "hrm",
+  "fixtures": [
+    {
+      "entityId": "Employee",
+      "stableKey": "hrm-demo-employee-001",
+      "profile": "demo",
+      "fields": {
+        "Id": "00000000-0000-4000-8000-000000000301",
+        "DisplayName": "Demo Employee One",
+        "IsActive": true
+      }
+    },
+    {
+      "entityId": "Employee",
+      "stableKey": "hrm-demo-employee-002",
+      "profile": "demo",
+      "fields": {
+        "Id": "00000000-0000-4000-8000-000000000302",
+        "DisplayName": "Demo Employee Two",
+        "IsActive": true
+      }
+    },
+    {
+      "entityId": "LeaveRequest",
+      "stableKey": "hrm-demo-leave-001",
+      "profile": "demo",
+      "fields": {
+        "Id": "00000000-0000-4000-8000-000000000401",
+        "EmployeeId": "00000000-0000-4000-8000-000000000301",
+        "StartDate": "2026-12-01",
+        "EndDate": "2026-12-03",
+        "Status": "Submitted"
+      }
+    },
+    {
+      "entityId": "LeaveRequest",
+      "stableKey": "hrm-demo-leave-002",
+      "profile": "demo",
+      "fields": {
+        "Id": "00000000-0000-4000-8000-000000000402",
+        "EmployeeId": "00000000-0000-4000-8000-000000000302",
+        "StartDate": "2026-12-10",
+        "EndDate": "2026-12-11",
+        "Status": "Approved"
+      }
+    },
+    {
+      "entityId": "Employee",
+      "stableKey": "hrm-test-employee-001",
+      "profile": "test",
+      "fields": {
+        "Id": "00000000-0000-4000-8000-000000000311",
+        "DisplayName": "Test Employee",
+        "IsActive": false
+      }
+    },
+    {
+      "entityId": "LeaveRequest",
+      "stableKey": "hrm-test-leave-001",
+      "profile": "test",
+      "fields": {
+        "Id": "00000000-0000-4000-8000-000000000411",
+        "EmployeeId": "00000000-0000-4000-8000-000000000311",
+        "StartDate": "2026-12-20",
+        "EndDate": "2026-12-21",
+        "Status": "Draft"
+      }
+    }
+  ]
+}

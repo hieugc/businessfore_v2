@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "1.0",
+  "id": "modular-monolith-clean-ddd-vslice",
+  "version": "1.0.0",
+  "deploymentTopology": "ModularMonolith",
+  "applicationArchitecture": "CleanArchitecture",
+  "domainModel": "DDDTactical",
+  "codeOrganization": "VerticalSlice",
+  "apiPresentation": "MinimalApi",
+  "frontendPresentation": "ReactSPA",
+  "persistenceProvider": "EFCorePostgreSQL",
+  "integrationStyles": [
+    "REST"
+  ],
+  "enabledCapabilities": [
+    "backend",
+    "database",
+    "frontend",
+    "models",
+    "tests"
+  ]
+}

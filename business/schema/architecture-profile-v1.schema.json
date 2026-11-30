@@ -1,0 +1,76 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "version",
+    "deploymentTopology",
+    "applicationArchitecture",
+    "domainModel",
+    "codeOrganization",
+    "apiPresentation",
+    "frontendPresentation",
+    "persistenceProvider",
+    "integrationStyles",
+    "enabledCapabilities"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "minLength": 1
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "deploymentTopology": {
+      "type": "string",
+      "minLength": 1
+    },
+    "applicationArchitecture": {
+      "type": "string",
+      "minLength": 1
+    },
+    "domainModel": {
+      "type": "string",
+      "minLength": 1
+    },
+    "codeOrganization": {
+      "type": "string",
+      "minLength": 1
+    },
+    "apiPresentation": {
+      "type": "string",
+      "minLength": 1
+    },
+    "frontendPresentation": {
+      "type": "string",
+      "minLength": 1
+    },
+    "persistenceProvider": {
+      "type": "string",
+      "minLength": 1
+    },
+    "integrationStyles": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "enabledCapabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    }
+  }
+}

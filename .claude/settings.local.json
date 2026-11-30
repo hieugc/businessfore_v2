@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(bash .specify/scripts/bash/resolve-template.sh constitution-template --json 2>&1 | head -100)",
+      "Bash(bash scripts/git-push-main.sh BF-ARCH-000001 \"Add SpecKit constitution, specs, and Claude skills scaffolding\")",
+      "Bash(bash scripts/init.sh 2>&1 | tail -30)"
+    ]
+  },
+  "prefersReducedMotion": true
+}

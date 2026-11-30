@@ -1,0 +1,10 @@
+spec_paths:
+  - specs/
+
+exclude:
+  - "**/node_modules/**"
+  - "**/bin/**"
+  - "**/obj/**"
+
+serve:
+  port: 8080

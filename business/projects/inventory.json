@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "1.0",
+  "project": "inventory",
+  "types": [
+    {
+      "name": "StockStatus",
+      "kind": "enum",
+      "values": [
+        "Available",
+        "Reserved",
+        "Unavailable"
+      ]
+    }
+  ],
+  "entities": [
+    {
+      "name": "Product",
+      "fields": [
+        {
+          "name": "Id",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "Sku",
+          "type": "string",
+          "required": true,
+          "unique": true
+        },
+        {
+          "name": "Price",
+          "type": "decimal",
+          "required": true,
+          "precision": 18,
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "name": "StockItem",
+      "fields": [
+        {
+          "name": "Id",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "ProductId",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "Quantity",
+          "type": "int",
+          "required": true
+        },
+        {
+          "name": "Status",
+          "type": "StockStatus",
+          "required": true
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "name": "StockItems",
+      "from": "Product",
+      "to": "StockItem",
+      "cardinality": "oneToMany",
+      "foreignKey": "ProductId",
+      "inverseName": "Product",
+      "onDelete": "restrict"
+    }
+  ]
+}

@@ -1,0 +1,504 @@
+export type ProjectSettings = {
+  databaseProvider: 'PostgreSQL' | 'SqlServer' | 'SQLite';
+  buildConfiguration: 'Debug' | 'Release';
+  generateBackend: boolean;
+  generateFrontend: boolean;
+};
+
+export type Project = {
+  id: string;
+  name: string;
+  description: string;
+  entityCount: number;
+  file: string;
+  settings?: ProjectSettings;
+};
+
+export type Session = { token: string; userId: string; workspaceId: string; role: string };
+export type ProjectDraft = { slug: string; name: string; description?: string };
+type Fetcher = typeof fetch;
+
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+    this.name = 'ApiError';
+  }
+}
+
+async function request<T>(path: string, options: RequestInit, token: string | undefined, fetcher: Fetcher): Promise<T> {
+  const headers = new Headers(options.headers);
+  headers.set('accept', 'application/json');
+  if (options.body) headers.set('content-type', 'application/json');
+  if (token) headers.set('authorization', 'Bearer ' + token);
+  const response = await fetcher(path, { ...options, headers, cache: 'no-store' });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    const msg =
+      typeof body?.error === 'string'
+        ? body.error
+        : Array.isArray(body) && typeof body[0] === 'string'
+        ? body[0]
+        : 'HTTP ' + response.status;
+    throw new ApiError(response.status, msg);
+  }
+  return response.json() as Promise<T>;
+}
+
+export async function login(username: string, password: string, signal?: AbortSignal, fetcher: Fetcher = fetch): Promise<Session> {
+  const result = await request<{ token: string }>(
+    '/api/auth/login',
+    {
+      method: 'POST',
+      signal,
+      body: JSON.stringify({ username, password }),
+    },
+    undefined,
+    fetcher
+  );
+  if (!result.token) throw new Error('Login response is missing a token');
+  const user = await request<Omit<Session, 'token'>>('/api/auth/me', { signal }, result.token, fetcher);
+  if (!user.userId || !user.workspaceId || !user.role) throw new Error('Login response is missing workspace identity');
+  return { ...user, token: result.token };
+}
+
+export function listProjects(token: string, signal?: AbortSignal, fetcher: Fetcher = fetch): Promise<Project[]> {
+  return request('/api/projects', { signal }, token, fetcher);
+}
+
+export function createProject(token: string, draft: ProjectDraft, signal?: AbortSignal, fetcher: Fetcher = fetch): Promise<Project> {
+  return request('/api/projects', { method: 'POST', signal, body: JSON.stringify(draft) }, token, fetcher);
+}
+
+export type ArtifactRef = { id: string; kind: string; relativePath: string; sha256: string; sizeBytes: number };
+export type GenerationJob = {
+  id: string;
+  status: string;
+  projectId: string;
+  manifestVersion: string;
+  manifestSha256: string;
+  attemptCount?: number;
+  createdAt?: string;
+  completedAt?: string | null;
+  artifactRefs: ArtifactRef[];
+};
+
+function guid(value: string) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) {
+    throw new Error('Invalid identifier');
+  }
+  return value;
+}
+
+function artifactPath(jobId: string, artifactId: string) {
+  return '/api/generation-jobs/' + guid(jobId) + '/artifacts/' + guid(artifactId) + '/content';
+}
+
+export async function getGenerationJob(token: string, jobId: string, signal?: AbortSignal, fetcher: Fetcher = fetch): Promise<GenerationJob> {
+  return request('/api/generation-jobs/' + guid(jobId), { signal, redirect: 'error' }, token, fetcher);
+}
+
+export async function getArtifactJson(token: string, jobId: string, artifactId: string, signal?: AbortSignal, fetcher: Fetcher = fetch): Promise<unknown> {
+  return request(artifactPath(jobId, artifactId), { signal, redirect: 'error' }, token, fetcher);
+}
+
+export async function artifactDownload(token: string, jobId: string, artifactId: string, signal?: AbortSignal, fetcher: Fetcher = fetch): Promise<Blob> {
+  const response = await fetcher(artifactPath(jobId, artifactId), {
+    signal,
+    redirect: 'error',
+    cache: 'no-store',
+    headers: { authorization: 'Bearer ' + token },
+  });
+  if (!response.ok) throw new ApiError(response.status, 'HTTP ' + response.status);
+  return response.blob();
+}
+
+// Extended Studio Types & Endpoints
+
+export type CustomTypeDef = {
+  name: string;
+  kind: 'enum' | 'constants' | 'recordStruct' | 'class' | 'lookup';
+  values?: string[];
+  baseType?: 'string' | 'int' | 'uuid';
+};
+
+export type FieldDef = {
+  id?: string;
+  name: string;
+  type: string;
+  required: boolean;
+  unique?: boolean;
+  precision?: number;
+  scale?: number;
+};
+
+export type EntityDef = {
+  name: string;
+  primaryKey?: string;
+  description?: string;
+  fields: FieldDef[];
+};
+
+export type RelationshipDef = {
+  name: string;
+  from: string;
+  to: string;
+  cardinality: 'oneToOne' | 'oneToMany' | 'manyToOne' | 'manyToMany';
+  foreignKey?: string;
+  inverseName?: string;
+  joinTable?: string;
+  onDelete?: 'restrict' | 'cascade' | 'setNull' | 'noAction';
+};
+
+export type FeatureDef = {
+  id: string;
+  name: string;
+  entityId?: string;
+  kind?: 'query' | 'action' | 'command' | 'crud';
+  implementation: string;
+  steps: string[];
+  api?: { method: string; path: string; operationId?: string };
+};
+
+export type WorkflowStateDef = { id: string; terminal: boolean; terminalErrorCode?: string };
+export type WorkflowTransitionDef = {
+  id: string;
+  fromStateId: string;
+  toStateId: string;
+  triggerId: string;
+  guardIds?: string[];
+  errorCode?: string;
+};
+export type WorkflowDef = {
+  id: string;
+  name: string;
+  entityId: string;
+  statusType: string;
+  stateField: string;
+  initialStateId: string;
+  states: WorkflowStateDef[];
+  transitions: WorkflowTransitionDef[];
+};
+
+export type RoleDef = { id: string; parents?: string[] };
+export type GrantDef = {
+  roleId: string;
+  featureId: string;
+  action: 'List' | 'Read' | 'Create' | 'Update' | 'Delete' | 'Execute';
+  scopeKind: 'global' | 'workspace' | 'owner';
+  scopeFieldId?: string;
+};
+
+export type RuleExampleDef = { given: unknown; expectedValid: boolean };
+export type RuleDef = {
+  id: string;
+  entityId: string;
+  featureId?: string;
+  fieldId?: string;
+  kind: 'minimum' | 'maximum' | 'required' | 'unique' | 'custom';
+  operand?: number;
+  isAsync?: boolean;
+  fixtureId?: string;
+  errorCode: string;
+  message: string;
+  examples?: RuleExampleDef[];
+};
+
+export type BusinessManifest = {
+  schemaVersion: string;
+  project: string;
+  name?: string;
+  description?: string;
+  types?: CustomTypeDef[];
+  entities: EntityDef[];
+  relationships?: RelationshipDef[];
+  features?: FeatureDef[];
+  workflows?: WorkflowDef[];
+  roles?: RoleDef[];
+  grants?: GrantDef[];
+  rules?: RuleDef[];
+};
+
+export type ValidationIssue = { severity: 'error' | 'warning'; code: string; path: string; message: string };
+export type ValidationResult = { valid: boolean; errors: ValidationIssue[]; warnings: ValidationIssue[] };
+
+export type ExecutionGraphNode = {
+  featureId: string;
+  featureName: string;
+  entityId: string | null;
+  implementation: string;
+  api: { method: string; path: string; operationId?: string } | null;
+  hasAsyncExternal: boolean;
+  hasOutboxBackground: boolean;
+  steps: Array<{
+    order: number;
+    raw: string;
+    kind: string;
+    target: string | null;
+    asyncBoundary: boolean;
+    resiliencePolicy: string | null;
+    outboxRequired: boolean;
+    warning: string | null;
+  }>;
+};
+
+export type TraceabilityEntry = {
+  featureId: string;
+  featureName: string;
+  entityId: string | null;
+  apiEndpoint: string | null;
+  implementation: string;
+  rules: string[];
+  rolesAllowed: string[];
+  workflows: string[];
+  targets: string[];
+};
+
+export type ArchitectureProfile = {
+  schemaVersion: string;
+  id: string;
+  version: string;
+  deploymentTopology: string;
+  applicationArchitecture: string;
+  domainModel: string;
+  codeOrganization: string;
+  apiPresentation: string;
+  frontendPresentation: string;
+  persistenceProvider: string;
+  integrationStyles: string[];
+  enabledCapabilities: string[];
+};
+
+export type ManifestBundle = {
+  project: Project;
+  manifest: BusinessManifest;
+  manifestVersion: string;
+  manifestSha256: string;
+  repositorySlug: string;
+  profile: ArchitectureProfile;
+  validation: ValidationResult;
+  ir: {
+    irDigest: string;
+    traceability: TraceabilityEntry[];
+  };
+  executionGraph: {
+    featureCount: number;
+    asyncFeatureCount: number;
+    graphs: ExecutionGraphNode[];
+  };
+  fixtures: Array<{ entityId: string; stableKey: string; profile: string; fields: Record<string, unknown> }>;
+};
+
+export type ProjectRevision = {
+  id: string;
+  revisionNumber: number;
+  baseRevisionId: string | null;
+  digest: string;
+  summary: string;
+  createdAt: string;
+  createdBy: string;
+};
+
+export type DiffResponse = {
+  fromRevision: { id: string; revisionNumber: number; digest: string };
+  toRevision: { id: string; revisionNumber: number; digest: string };
+  fromDigest: string;
+  toDigest: string;
+  overallSafety: 'Safe' | 'Warning' | 'Destructive';
+  changes: Array<{
+    category: string;
+    kind: 'added' | 'removed' | 'modified';
+    target: string;
+    detail: string;
+    safety: 'Safe' | 'Warning' | 'Destructive';
+  }>;
+  upSql: string;
+  downSql: string;
+};
+
+export type CodegenBundle = {
+  project: Project;
+  profile: ArchitectureProfile;
+  ir: { irDigest: string; traceability: TraceabilityEntry[] };
+  plan: {
+    planDigest: string;
+    stages: Array<{ id: string; order: number; adapter: string; dependsOn: string[]; ownership: string; enabled?: boolean }>;
+  };
+  conformance: {
+    profile: string;
+    architectureCompliant: boolean;
+    releaseReady: boolean;
+    checks: Array<{ id: string; name: string; layer: string; passed: boolean }>;
+    warnings: ValidationIssue[];
+    errors: ValidationIssue[];
+  };
+  artifacts: {
+    sqlDdl: string;
+    seedSql: string;
+    csharpModels: string;
+    csharpDbContext: string;
+    csharpEndpoints: string;
+    openApiJson: string;
+    typescriptModels: string;
+    refineResources: string;
+    nunitTests: string;
+    generationPlanJson: string;
+    conformanceReportJson: string;
+  };
+};
+
+export type SimulationResponse = {
+  suite: {
+    project: string;
+    totalTests: number;
+    passedTests: number;
+    failedTests: number;
+    allPassed: boolean;
+    ruleResults: Array<{
+      ruleId: string;
+      entityId: string;
+      kind: string;
+      isAsync: boolean;
+      exampleCount: number;
+      passedCount: number;
+      passed: boolean;
+      examples: Array<{ index: number; given: unknown; expectedValid: boolean; actualValid: boolean; passed: boolean; errorCode: string | null }>;
+    }>;
+    workflowResults: Array<{
+      workflowId: string;
+      name: string;
+      passedCount: number;
+      totalCount: number;
+      passed: boolean;
+      checks: Array<{ caseName: string; passed: boolean; detail: string }>;
+    }>;
+  };
+  customRuleResult: { ruleId: string; given: unknown; valid: boolean; errorCode?: string; message?: string } | null;
+  customWorkflowResult: { workflowId: string; currentStateId: string; triggerId: string; allowed: boolean; nextStateId: string; errorCode?: string; reason: string } | null;
+};
+
+export type PublicationPreview = {
+  projectId: string;
+  repositorySlug: string;
+  targetBranch: string;
+  publicationMode: string;
+  readyToPublish: boolean;
+  candidateSha: string;
+  irDigest: string;
+  planDigest: string;
+  generatedAt: string;
+  qualityGates: Array<{ gate: string; passed: boolean; detail: string }>;
+  receipt: Record<string, unknown>;
+};
+
+export type WorkspaceUser = {
+  id: string;
+  userName: string;
+  workspaceId: string;
+  role: 'Viewer' | 'Editor' | 'Admin';
+  createdAt: string;
+  isActive: boolean;
+};
+
+export function getProjectManifest(token: string, projectId: string, signal?: AbortSignal): Promise<ManifestBundle> {
+  return request(`/api/projects/${encodeURIComponent(projectId)}/manifest`, { signal }, token, fetch);
+}
+
+export function saveProjectManifest(
+  token: string,
+  projectId: string,
+  manifest: BusinessManifest,
+  summary?: string,
+  repositorySlug?: string,
+  signal?: AbortSignal
+): Promise<ManifestBundle & { revision: ProjectRevision }> {
+  return request(
+    `/api/projects/${encodeURIComponent(projectId)}/manifest`,
+    { method: 'PUT', signal, body: JSON.stringify({ manifest, summary, repositorySlug }) },
+    token,
+    fetch
+  );
+}
+
+export function updateProjectSettings(token: string, projectId: string, settings: ProjectSettings, signal?: AbortSignal): Promise<ProjectSettings> {
+  return request(
+    `/api/projects/${encodeURIComponent(projectId)}/settings`,
+    { method: 'PUT', signal, body: JSON.stringify(settings) },
+    token,
+    fetch
+  );
+}
+
+export function listRevisions(token: string, projectId: string, signal?: AbortSignal): Promise<ProjectRevision[]> {
+  return request(`/api/projects/${encodeURIComponent(projectId)}/revisions`, { signal }, token, fetch);
+}
+
+export function getProjectDiff(token: string, projectId: string, fromId?: string, toId?: string, signal?: AbortSignal): Promise<DiffResponse> {
+  const params = new URLSearchParams();
+  if (fromId) params.set('from', fromId);
+  if (toId) params.set('to', toId);
+  const qs = params.toString();
+  return request(`/api/projects/${encodeURIComponent(projectId)}/diff${qs ? '?' + qs : ''}`, { signal }, token, fetch);
+}
+
+export function getCodegenBundle(token: string, projectId: string, signal?: AbortSignal): Promise<CodegenBundle> {
+  return request(`/api/projects/${encodeURIComponent(projectId)}/codegen`, { signal }, token, fetch);
+}
+
+export function listProjectJobs(token: string, projectId: string, signal?: AbortSignal): Promise<GenerationJob[]> {
+  return request(`/api/projects/${encodeURIComponent(projectId)}/jobs`, { signal }, token, fetch);
+}
+
+export function triggerGenerationJob(
+  token: string,
+  projectId: string,
+  manifestVersion: string,
+  manifestSha256: string,
+  signal?: AbortSignal
+): Promise<GenerationJob> {
+  return request(
+    `/api/projects/${encodeURIComponent(projectId)}/generation-jobs`,
+    {
+      method: 'POST',
+      signal,
+      headers: { 'Idempotency-Key': `studio-${projectId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` },
+      body: JSON.stringify({ manifestVersion, manifestSha256 }),
+    },
+    token,
+    fetch
+  );
+}
+
+export function runSimulation(
+  token: string,
+  projectId: string,
+  payload: { ruleId?: string; given?: unknown; workflowId?: string; currentStateId?: string; triggerId?: string } = {},
+  signal?: AbortSignal
+): Promise<SimulationResponse> {
+  return request(`/api/projects/${encodeURIComponent(projectId)}/simulate`, { method: 'POST', signal, body: JSON.stringify(payload) }, token, fetch);
+}
+
+export function getPublicationPreview(token: string, projectId: string, signal?: AbortSignal): Promise<PublicationPreview> {
+  return request(`/api/projects/${encodeURIComponent(projectId)}/publication-preview`, { method: 'POST', signal, body: '{}' }, token, fetch);
+}
+
+export function listUsers(token: string, signal?: AbortSignal): Promise<WorkspaceUser[]> {
+  return request('/api/users', { signal }, token, fetch);
+}
+
+export function createUser(
+  token: string,
+  payload: { username: string; password: string; role: 'Viewer' | 'Editor' | 'Admin' },
+  signal?: AbortSignal
+): Promise<WorkspaceUser> {
+  return request('/api/users', { method: 'POST', signal, body: JSON.stringify(payload) }, token, fetch);
+}
+
+export function updateUserRole(token: string, userId: string, role: 'Viewer' | 'Editor' | 'Admin', signal?: AbortSignal): Promise<WorkspaceUser> {
+  return request(`/api/users/${encodeURIComponent(userId)}/role`, { method: 'PUT', signal, body: JSON.stringify({ role }) }, token, fetch);
+}
+
+export function deleteUser(token: string, userId: string, signal?: AbortSignal): Promise<{ message: string }> {
+  return request(`/api/users/${encodeURIComponent(userId)}`, { method: 'DELETE', signal }, token, fetch);
+}

@@ -1,0 +1,79 @@
+{
+  "schemaVersion": "1.0",
+  "project": "hrm",
+  "types": [
+    {
+      "name": "LeaveStatus",
+      "kind": "enum",
+      "values": [
+        "Draft",
+        "Submitted",
+        "Approved",
+        "Rejected"
+      ]
+    }
+  ],
+  "entities": [
+    {
+      "name": "Employee",
+      "fields": [
+        {
+          "name": "Id",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "DisplayName",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "IsActive",
+          "type": "bool",
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "LeaveRequest",
+      "fields": [
+        {
+          "name": "Id",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "EmployeeId",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "StartDate",
+          "type": "date",
+          "required": true
+        },
+        {
+          "name": "EndDate",
+          "type": "date",
+          "required": true
+        },
+        {
+          "name": "Status",
+          "type": "LeaveStatus",
+          "required": true
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "name": "LeaveRequests",
+      "from": "Employee",
+      "to": "LeaveRequest",
+      "cardinality": "oneToMany",
+      "foreignKey": "EmployeeId",
+      "inverseName": "Employee",
+      "onDelete": "restrict"
+    }
+  ]
+}
