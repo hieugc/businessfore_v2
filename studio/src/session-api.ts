@@ -224,9 +224,19 @@ export type FlowOperatorKind =
   | 'tryCatch'
   | 'end';
 
+export type FlowPortField = {
+  name: string;
+  type: string;
+  required?: boolean;
+  source?: string;
+  description?: string;
+};
+
 export type FlowNodeConfig = {
   triggerMethod?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   triggerPath?: string;
+  routeParams?: FlowPortField[];
+  queryParams?: FlowPortField[];
   entityId?: string;
   varName?: string;
   varType?: string;
@@ -249,6 +259,12 @@ export type FlowNodeConfig = {
   transformMapping?: Record<string, string>;
   executionKind?: 'save' | 'query' | 'call-feature' | 'external-api' | 'background' | 'compute';
   target?: string;
+  queryMode?: 'list' | 'detail' | 'count';
+  queryFilter?: string;
+  querySort?: string;
+  queryPage?: string;
+  queryPageSize?: string;
+  includeNavigation?: boolean;
   assignResultTo?: string;
   ruleId?: string;
   errorCode?: string;
@@ -263,6 +279,8 @@ export type FlowNodeDef = {
   label: string;
   x: number;
   y: number;
+  inputSchema?: FlowPortField[];
+  outputSchema?: FlowPortField[];
   config?: FlowNodeConfig;
 };
 
@@ -298,6 +316,8 @@ export type OperatorMetadata = {
   elsaActivityType: string;
   csharpPattern: string;
   defaultConfig: FlowNodeConfig;
+  defaultInputSchema?: FlowPortField[];
+  defaultOutputSchema?: FlowPortField[];
 };
 
 export type BusinessFlowDef = {
@@ -707,8 +727,66 @@ export function restoreRevision(
   );
 }
 
-export function listMcpTools(token: string, signal?: AbortSignal): Promise<{ server: string; version: string; tools: Array<{ name: string; description: string }> }> {
+export type McpToolSpec = {
+  name: string;
+  description: string;
+  requiredRole?: 'Viewer' | 'Editor';
+  inputSchema?: {
+    type: 'object';
+    properties: Record<string, unknown>;
+    required?: string[];
+  };
+};
+
+export type McpResourceSpec = {
+  uri: string;
+  name: string;
+  description?: string;
+  mimeType?: string;
+};
+
+export type McpToolsResponse = {
+  server: string;
+  version: string;
+  protocolVersion?: string;
+  endpoint?: string;
+  stdioCommand?: string;
+  tools: McpToolSpec[];
+  resources?: McpResourceSpec[];
+};
+
+export type McpJsonRpcResponse<T = unknown> = {
+  jsonrpc: '2.0';
+  id: string | number | null;
+  result?: T;
+  error?: { code: number; message: string; data?: unknown };
+};
+
+export function listMcpTools(token: string, signal?: AbortSignal): Promise<McpToolsResponse> {
   return request('/api/mcp/tools', { signal }, token, fetch);
+}
+
+export function callMcpJsonRpc<T = unknown>(
+  token: string,
+  method: string,
+  params?: Record<string, unknown>,
+  signal?: AbortSignal
+): Promise<McpJsonRpcResponse<T>> {
+  return request(
+    '/api/mcp',
+    {
+      method: 'POST',
+      signal,
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: Date.now(),
+        method,
+        params: params ?? {},
+      }),
+    },
+    token,
+    fetch
+  );
 }
 
 export function listUsers(token: string, signal?: AbortSignal): Promise<WorkspaceUser[]> {

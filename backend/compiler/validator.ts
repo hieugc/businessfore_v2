@@ -427,6 +427,34 @@ export function validateManifest(manifest: BusinessManifest): ValidationResult {
             message: `StateTransition node '${node.label}' references unknown workflow '${wfId}'.`,
           });
         }
+      } else if (node.kind === 'execution' && node.config?.executionKind === 'query') {
+        const tgt = node.config?.target || flow.entityId || '';
+        if (tgt && !entitiesByName.has(tgt)) {
+          warnings.push({
+            severity: 'warning',
+            code: 'FLOW_IO_MISSING_TARGET',
+            path: `flows[${flIdx}].nodes.${node.id}.config.target`,
+            message: `Query node '${node.label}' targets '${tgt}' which is not in manifest entities.`,
+          });
+        }
+      } else if (node.kind === 'execution' && node.config?.executionKind === 'call-feature' && node.config?.target) {
+        const feat = featuresById.get(node.config.target);
+        if (feat && node.inputSchema && feat.input) {
+          for (const port of node.inputSchema) {
+            const param = feat.input.find((p) => p.name.toLowerCase() === port.name.toLowerCase());
+            if (param && port.type && param.typeRef && port.type.toLowerCase() !== param.typeRef.toLowerCase()) {
+              const norm = (s: string) => (s.toLowerCase() === 'guid' ? 'uuid' : s.toLowerCase());
+              if (norm(port.type) !== norm(param.typeRef)) {
+                errors.push({
+                  severity: 'error',
+                  code: 'FLOW_SIGNATURE_MISMATCH',
+                  path: `flows[${flIdx}].nodes.${node.id}.inputSchema`,
+                  message: `Call-feature '${feat.id}' expects '${param.name}' as '${param.typeRef}', got '${port.type}'.`,
+                });
+              }
+            }
+          }
+        }
       } else if (node.kind === 'forEach' && !node.config?.collectionExpression) {
         warnings.push({
           severity: 'warning',
@@ -443,6 +471,95 @@ export function validateManifest(manifest: BusinessManifest): ValidationResult {
             path: `flows[${flIdx}].nodes.${node.id}`,
             message: `Try/Catch node '${node.label}' has no 'catch' error handler branch.`,
           });
+        }
+      }
+
+      // DF-01: validate declared node inputSchema / outputSchema field names
+      for (const [pIdx, port] of (node.inputSchema ?? []).entries()) {
+        if (!port.name || !IDENTIFIER_RE.test(port.name)) {
+          errors.push({
+            severity: 'error',
+            code: 'FLOW_INVALID_IO_FIELD',
+            path: `flows[${flIdx}].nodes.${node.id}.inputSchema[${pIdx}].name`,
+            message: `Input schema field '${port.name}' on '${node.label}' must be a valid identifier.`,
+          });
+        }
+      }
+      for (const [pIdx, port] of (node.outputSchema ?? []).entries()) {
+        if (!port.name || !IDENTIFIER_RE.test(port.name)) {
+          errors.push({
+            severity: 'error',
+            code: 'FLOW_INVALID_IO_FIELD',
+            path: `flows[${flIdx}].nodes.${node.id}.outputSchema[${pIdx}].name`,
+            message: `Output schema field '${port.name}' on '${node.label}' must be a valid identifier.`,
+          });
+        }
+      }
+    }
+
+    // DF-01: Variable scope & upstream dataflow check along reachable paths
+    if (starts.length === 1) {
+      const flowEntity = entitiesByName.get(starts[0].config?.entityId || flow.entityId || '');
+      const declaredVars = new Set<string>(['input', 'lastError', 'lastNotification', 'loopIteration']);
+      for (const p of starts[0].config?.routeParams ?? []) declaredVars.add(p.name);
+      for (const p of starts[0].config?.queryParams ?? []) declaredVars.add(p.name);
+      for (const f of flowEntity?.fields ?? []) declaredVars.add(f.name);
+      for (const node of flow.nodes) {
+        if (node.kind === 'variable' && node.config?.varName) declaredVars.add(node.config.varName.trim());
+        if (node.kind === 'transform' && node.config?.varName) declaredVars.add(node.config.varName.trim());
+        if (node.kind === 'forEach' && node.config?.itemVarName) {
+          declaredVars.add(node.config.itemVarName.trim());
+          declaredVars.add(`${node.config.itemVarName.trim()}Index`);
+        }
+        if (node.config?.assignResultTo) declaredVars.add(node.config.assignResultTo.trim());
+        for (const outP of node.outputSchema ?? []) {
+          if (outP.name) declaredVars.add(outP.name.trim());
+        }
+      }
+
+      const extractRootIdent = (expr?: string): string | null => {
+        if (!expr) return null;
+        const trimmed = expr.trim();
+        if (!trimmed) return null;
+        if (
+          (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+          (trimmed.startsWith("'") && trimmed.endsWith("'")) ||
+          trimmed === 'true' ||
+          trimmed === 'false' ||
+          trimmed === 'null' ||
+          !Number.isNaN(Number(trimmed))
+        ) {
+          return null;
+        }
+        const firstToken = trimmed.split(/[\s+\-*/()[\]]+/)[0];
+        if (!firstToken) return null;
+        const root = firstToken.split('.')[0];
+        return IDENTIFIER_RE.test(root) ? root : null;
+      };
+
+      for (const node of flow.nodes) {
+        if (!reachable.has(node.id)) continue;
+        const refs: Array<{ label: string; expr?: string }> = [];
+        if (node.kind === 'condition' || node.kind === 'while' || node.kind === 'switch') {
+          refs.push({ label: 'leftOperand', expr: node.config?.leftOperand });
+        } else if (node.kind === 'variable') {
+          refs.push({ label: 'expression', expr: node.config?.expression });
+        } else if (node.kind === 'forEach') {
+          refs.push({ label: 'collectionExpression', expr: node.config?.collectionExpression });
+        } else if (node.kind === 'end') {
+          refs.push({ label: 'outputExpression', expr: node.config?.outputExpression });
+        }
+
+        for (const ref of refs) {
+          const root = extractRootIdent(ref.expr);
+          if (root && !declaredVars.has(root)) {
+            warnings.push({
+              severity: 'warning',
+              code: 'FLOW_UNBOUND_VARIABLE',
+              path: `flows[${flIdx}].nodes.${node.id}.config.${ref.label}`,
+              message: `Node '${node.label}' references '${root}' which is not declared in Start params, upstream outputs, or entity fields.`,
+            });
+          }
         }
       }
     }

@@ -12,7 +12,8 @@
     "start": "node server.ts",
     "lint": "tsc --noEmit && tsc --noEmit -p studio/tsconfig.json",
     "test": "node --test studio/tests/*.test.mjs",
-    "bf": "tsx cli.ts"
+    "bf": "tsx cli.ts",
+    "mcp": "tsx cli.ts mcp --stdio"
   },
   "dependencies": {
     "@types/express": "^5.0.6",

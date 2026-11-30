@@ -681,6 +681,88 @@ tr:hover td {
   font-weight: 700;
 }
 
+.bf-io-strip {
+  display: grid;
+  gap: 3px;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--border-hairline);
+}
+
+.bf-io-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.bf-io-dir {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  color: #475569;
+  min-width: 24px;
+}
+
+.bf-io-dir.out {
+  color: var(--accent);
+}
+
+.bf-io-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #f1f5f9;
+  color: #334155;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bf-io-pill.out {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.bf-io-more {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.bf-schema-editor {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+  background: var(--bg-canvas);
+}
+
+.bf-schema-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 4px;
+}
+
+.bf-io-chip {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid rgba(29, 78, 216, 0.25);
+  cursor: pointer;
+}
+
 .flow-node-kind {
   font-family: var(--font-mono);
   font-size: 10px;

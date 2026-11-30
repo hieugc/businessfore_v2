@@ -9,6 +9,8 @@ import {
   Position,
   ReactFlow,
   ReactFlowProvider,
+  useNodeConnections,
+  useNodesData,
   useReactFlow,
   type Connection,
   type Edge,
@@ -36,6 +38,7 @@ import type {
   FlowNodeConfig,
   FlowNodeDef,
   FlowOperatorKind,
+  FlowPortField,
   ManifestBundle,
   OperatorCategory,
   OperatorMetadata,
@@ -327,7 +330,9 @@ function summarizeNodeConfig(node: FlowNodeDef): string {
     case 'validation':
       return cfg.ruleId ? `Rule: ${cfg.ruleId}` : `Code: ${cfg.errorCode || 'GUARD'}`;
     case 'execution':
-      return `${cfg.executionKind || 'save'} -> ${cfg.target || 'Entity'}`;
+      return cfg.executionKind === 'query'
+        ? `query[${cfg.queryMode || 'list'}] -> ${cfg.target || 'Entity'}`
+        : `${cfg.executionKind || 'save'} -> ${cfg.target || 'Entity'}`;
     case 'stateTransition':
       return `${cfg.workflowId || 'Workflow'} : ${cfg.triggerId || 'Trigger'}`;
     case 'notification':
@@ -433,9 +438,63 @@ type BfNodeData = {
   visited: boolean;
 };
 
+function collectNodeDeclaredOutputs(flowNode: FlowNodeDef, meta?: OperatorMetadata): FlowPortField[] {
+  const list: FlowPortField[] = [];
+  const seen = new Set<string>();
+  const push = (field: FlowPortField) => {
+    if (!field.name || seen.has(field.name)) return;
+    seen.add(field.name);
+    list.push(field);
+  };
+
+  for (const field of flowNode.outputSchema ?? meta?.defaultOutputSchema ?? []) push(field);
+  for (const field of flowNode.config?.routeParams ?? []) push(field);
+  for (const field of flowNode.config?.queryParams ?? []) push(field);
+  if (flowNode.config?.varName) {
+    push({ name: flowNode.config.varName, type: flowNode.config.varType || 'any' });
+  }
+  if (flowNode.config?.assignResultTo) {
+    push({
+      name: flowNode.config.assignResultTo,
+      type: flowNode.config.executionKind === 'query' ? 'object' : 'any',
+    });
+  }
+  if (flowNode.config?.itemVarName) {
+    push({ name: flowNode.config.itemVarName, type: 'object' });
+  }
+  return list;
+}
+
 function BusinessFlowNode({ data, selected }: NodeProps<Node<BfNodeData>>) {
   const { flowNode, meta, visited } = data;
   const ports = meta.outputPorts;
+
+  // React Flow Computing Flows hooks: reactively inspect connected upstream node outputs
+  const targetConnections = useNodeConnections({ handleType: 'target' });
+  const sourceIds = useMemo(
+    () => Array.from(new Set(targetConnections.map((c) => c.source))),
+    [targetConnections]
+  );
+  const upstreamNodes = useNodesData<Node<BfNodeData>>(sourceIds);
+
+  const upstreamOutputs = useMemo(() => {
+    const collected: FlowPortField[] = [];
+    const seen = new Set<string>();
+    for (const nodeItem of upstreamNodes ?? []) {
+      const uData = nodeItem?.data;
+      if (!uData?.flowNode) continue;
+      for (const field of collectNodeDeclaredOutputs(uData.flowNode, uData.meta)) {
+        if (!seen.has(field.name)) {
+          seen.add(field.name);
+          collected.push(field);
+        }
+      }
+    }
+    return collected;
+  }, [upstreamNodes]);
+
+  const ownInputs = flowNode.inputSchema ?? meta.defaultInputSchema ?? [];
+  const ownOutputs = useMemo(() => collectNodeDeclaredOutputs(flowNode, meta), [flowNode, meta]);
 
   return (
     <div
@@ -461,6 +520,35 @@ function BusinessFlowNode({ data, selected }: NodeProps<Node<BfNodeData>>) {
       <div className="flow-node-sub" title={summarizeNodeConfig(flowNode)}>
         {summarizeNodeConfig(flowNode)}
       </div>
+
+      {(ownInputs.length > 0 || ownOutputs.length > 0 || upstreamOutputs.length > 0) && (
+        <div className="bf-io-strip">
+          {(ownInputs.length > 0 || upstreamOutputs.length > 0) && (
+            <div className="bf-io-row" title={ownInputs.map((f) => `${f.name}:${f.type}`).join(', ')}>
+              <span className="bf-io-dir">IN</span>
+              {(ownInputs.length > 0 ? ownInputs : upstreamOutputs).slice(0, 2).map((f) => (
+                <span key={`in-${f.name}`} className="bf-io-pill">
+                  {f.name}:{f.type}
+                </span>
+              ))}
+              {(ownInputs.length > 0 ? ownInputs : upstreamOutputs).length > 2 && (
+                <span className="bf-io-more">+{(ownInputs.length > 0 ? ownInputs : upstreamOutputs).length - 2}</span>
+              )}
+            </div>
+          )}
+          {ownOutputs.length > 0 && (
+            <div className="bf-io-row" title={ownOutputs.map((f) => `${f.name}:${f.type}`).join(', ')}>
+              <span className="bf-io-dir out">OUT</span>
+              {ownOutputs.slice(0, 2).map((f) => (
+                <span key={`out-${f.name}`} className="bf-io-pill out">
+                  {f.name}:{f.type}
+                </span>
+              ))}
+              {ownOutputs.length > 2 && <span className="bf-io-more">+{ownOutputs.length - 2}</span>}
+            </div>
+          )}
+        </div>
+      )}
 
       {ports.length > 0 && (
         <div className="bf-ports-footer">
@@ -523,6 +611,13 @@ function FlowBuilderInner({ session, bundle, onSaved, onJumpToCodegen }: FlowBui
 
   const [codegen, setCodegen] = useState<CodegenBundle | null>(null);
   const [codePreviewTab, setCodePreviewTab] = useState<'csharp' | 'elsa' | 'ts' | 'openapi' | 'tests'>('csharp');
+  const [ioDraftDir, setIoDraftDir] = useState<'input' | 'output'>('input');
+  const [ioDraftName, setIoDraftName] = useState('');
+  const [ioDraftType, setIoDraftType] = useState('string');
+  const [ioDraftSource, setIoDraftSource] = useState('');
+  const [paramDraftKind, setParamDraftKind] = useState<'route' | 'query'>('query');
+  const [paramDraftName, setParamDraftName] = useState('');
+  const [paramDraftType, setParamDraftType] = useState('string');
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -952,18 +1047,19 @@ function FlowBuilderInner({ session, bundle, onSaved, onJumpToCodegen }: FlowBui
             else steps.push('save');
           }
         }
+        const triggerMethod = startNode?.config?.triggerMethod || 'POST';
         const featureId = activeFlow.featureId || `FLOW.${activeFlow.id}`;
         const existingIdx = (nextManifest.features ?? []).findIndex((f) => f.id === featureId);
         const generatedFeat: FeatureDef = {
           id: featureId,
           name: activeFlow.name.replace(/[^A-Za-z0-9_]/g, '') || 'FlowAction',
           entityId: activeFlow.entityId || startNode?.config?.entityId || nextManifest.entities[0]?.name,
-          kind: 'action',
+          kind: triggerMethod === 'GET' ? 'query' : 'action',
           implementation: 'custom',
           steps: Array.from(new Set(steps)),
           api: startNode?.config?.triggerPath
             ? {
-                method: startNode.config.triggerMethod || 'POST',
+                method: triggerMethod,
                 path: startNode.config.triggerPath,
                 operationId: `flow_${activeFlow.id.toLowerCase()}`,
               }
@@ -1343,6 +1439,138 @@ function FlowBuilderInner({ session, bundle, onSaved, onJumpToCodegen }: FlowBui
                           ))}
                         </select>
                       </label>
+
+                      <div className="bf-schema-editor">
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)' }}>
+                            ROUTE &amp; QUERY PARAMS
+                          </span>
+                          {canEdit && (
+                            <div style={{ display: 'flex', gap: 4 }}>
+                              <button
+                                type="button"
+                                className="secondary"
+                                style={{ padding: '2px 6px', fontSize: 11 }}
+                                onClick={() => {
+                                  const routeParams = [...(selectedNode.config?.routeParams ?? [])];
+                                  if (!routeParams.some((p) => p.name === 'id')) {
+                                    routeParams.push({ name: 'id', type: 'string', required: true });
+                                  }
+                                  const basePath = (selectedNode.config?.triggerPath || '/api/items').replace(/\/\{id\}$/, '');
+                                  updateSelectedNode({}, {
+                                    triggerMethod: 'GET',
+                                    triggerPath: `${basePath}/{id}`,
+                                    routeParams,
+                                  });
+                                }}
+                              >
+                                + {'{id}'} Route
+                              </button>
+                              <button
+                                type="button"
+                                className="secondary"
+                                style={{ padding: '2px 6px', fontSize: 11 }}
+                                onClick={() => {
+                                  const queryParams = [...(selectedNode.config?.queryParams ?? [])];
+                                  for (const p of [
+                                    { name: 'search', type: 'string', required: false },
+                                    { name: 'page', type: 'int', required: false },
+                                    { name: 'pageSize', type: 'int', required: false },
+                                  ]) {
+                                    if (!queryParams.some((q) => q.name === p.name)) queryParams.push(p);
+                                  }
+                                  updateSelectedNode({}, { triggerMethod: 'GET', queryParams });
+                                }}
+                              >
+                                + Paging Params
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                        {[...(selectedNode.config?.routeParams ?? []).map((p) => ({ ...p, kind: 'route' as const })), ...(selectedNode.config?.queryParams ?? []).map((p) => ({ ...p, kind: 'query' as const }))].map((p) => (
+                          <div key={`${p.kind}-${p.name}`} className="bf-schema-row">
+                            <span className="mono" style={{ fontSize: 11 }}>
+                              [{p.kind}] {p.name}: {p.type}
+                            </span>
+                            {canEdit && (
+                              <button
+                                type="button"
+                                className="danger"
+                                style={{ padding: '1px 6px', fontSize: 11 }}
+                                onClick={() => {
+                                  if (p.kind === 'route') {
+                                    updateSelectedNode({}, {
+                                      routeParams: (selectedNode.config?.routeParams ?? []).filter((x) => x.name !== p.name),
+                                    });
+                                  } else {
+                                    updateSelectedNode({}, {
+                                      queryParams: (selectedNode.config?.queryParams ?? []).filter((x) => x.name !== p.name),
+                                    });
+                                  }
+                                }}
+                              >
+                                ×
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                        {canEdit && (
+                          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                            <select
+                              aria-label="Parameter Kind"
+                              value={paramDraftKind}
+                              onChange={(e) => setParamDraftKind(e.target.value as 'route' | 'query')}
+                              style={{ width: 76, fontSize: 11 }}
+                            >
+                              <option value="query">query</option>
+                              <option value="route">route</option>
+                            </select>
+                            <input
+                              aria-label="Parameter Name"
+                              placeholder="name"
+                              className="mono"
+                              value={paramDraftName}
+                              onChange={(e) => setParamDraftName(e.target.value)}
+                              style={{ flex: 1, minWidth: 70, fontSize: 11 }}
+                            />
+                            <select
+                              aria-label="Parameter Type"
+                              value={paramDraftType}
+                              onChange={(e) => setParamDraftType(e.target.value)}
+                              style={{ width: 74, fontSize: 11 }}
+                            >
+                              <option value="string">string</option>
+                              <option value="int">int</option>
+                              <option value="uuid">uuid</option>
+                              <option value="bool">bool</option>
+                            </select>
+                            <button
+                              type="button"
+                              className="secondary"
+                              style={{ padding: '2px 8px', fontSize: 11 }}
+                              onClick={() => {
+                                const trimmed = paramDraftName.trim();
+                                if (!trimmed) return;
+                                const nextField: FlowPortField = {
+                                  name: trimmed,
+                                  type: paramDraftType,
+                                  required: paramDraftKind === 'route',
+                                };
+                                if (paramDraftKind === 'route') {
+                                  const next = [...(selectedNode.config?.routeParams ?? []).filter((x) => x.name !== trimmed), nextField];
+                                  updateSelectedNode({}, { routeParams: next });
+                                } else {
+                                  const next = [...(selectedNode.config?.queryParams ?? []).filter((x) => x.name !== trimmed), nextField];
+                                  updateSelectedNode({}, { queryParams: next });
+                                }
+                                setParamDraftName('');
+                              }}
+                            >
+                              + Param
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </>
                   )}
 
@@ -1623,6 +1851,68 @@ function FlowBuilderInner({ session, bundle, onSaved, onJumpToCodegen }: FlowBui
                           onChange={(e) => updateSelectedNode({}, { target: e.target.value })}
                         />
                       </label>
+                      {selectedNode.config?.executionKind === 'query' && (
+                        <>
+                          <label>
+                            Query Mode
+                            <select
+                              disabled={!canEdit}
+                              value={selectedNode.config?.queryMode || 'list'}
+                              onChange={(e) =>
+                                updateSelectedNode({}, { queryMode: e.target.value as FlowNodeConfig['queryMode'] })
+                              }
+                            >
+                              <option value="list">List (Filter + Sort + PagedResult)</option>
+                              <option value="detail">Detail (Single By Id / 404)</option>
+                              <option value="count">Count (Aggregate)</option>
+                            </select>
+                          </label>
+                          <label>
+                            {selectedNode.config?.queryMode === 'detail' ? 'Lookup Key Expression' : 'Search / Filter Expression'}
+                            <input
+                              disabled={!canEdit}
+                              className="mono"
+                              placeholder={selectedNode.config?.queryMode === 'detail' ? 'input.id' : 'input.search'}
+                              value={selectedNode.config?.queryFilter || ''}
+                              onChange={(e) => updateSelectedNode({}, { queryFilter: e.target.value })}
+                            />
+                          </label>
+                          {selectedNode.config?.queryMode !== 'detail' && (
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                              <label>
+                                Page Expr
+                                <input
+                                  disabled={!canEdit}
+                                  className="mono"
+                                  placeholder="input.page"
+                                  value={selectedNode.config?.queryPage || ''}
+                                  onChange={(e) => updateSelectedNode({}, { queryPage: e.target.value })}
+                                />
+                              </label>
+                              <label>
+                                Page Size Expr
+                                <input
+                                  disabled={!canEdit}
+                                  className="mono"
+                                  placeholder="input.pageSize"
+                                  value={selectedNode.config?.queryPageSize || ''}
+                                  onChange={(e) => updateSelectedNode({}, { queryPageSize: e.target.value })}
+                                />
+                              </label>
+                            </div>
+                          )}
+                          <label>
+                            Sort Expression
+                            <input
+                              disabled={!canEdit}
+                              className="mono"
+                              placeholder="input.sort or Name asc"
+                              value={selectedNode.config?.querySort || ''}
+                              onChange={(e) => updateSelectedNode({}, { querySort: e.target.value })}
+                            />
+                          </label>
+                        </>
+                      )}
                       <label>
                         Assign Result Variable
                         <input
@@ -1735,6 +2025,190 @@ function FlowBuilderInner({ session, bundle, onSaved, onJumpToCodegen }: FlowBui
                   )}
 
                   <hr className="divider" />
+                  <div className="bf-schema-editor">
+                    <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)' }}>
+                      DATAFLOW I/O CONTRACT
+                    </div>
+
+                    {(() => {
+                      const incomingEdges = activeFlow.edges.filter((e) => e.toNodeId === selectedNode.id);
+                      const upstreamChoices: FlowPortField[] = [];
+                      const seenUpstream = new Set<string>();
+                      for (const inc of incomingEdges) {
+                        const prevNode = activeFlow.nodes.find((n) => n.id === inc.fromNodeId);
+                        if (!prevNode) continue;
+                        for (const field of collectNodeDeclaredOutputs(prevNode, operatorMap.get(prevNode.kind))) {
+                          if (!seenUpstream.has(field.name)) {
+                            seenUpstream.add(field.name);
+                            upstreamChoices.push(field);
+                          }
+                        }
+                      }
+                      const bindUpstreamField = (fieldName: string) => {
+                        const expr = selectedNode.kind === 'start' ? `input.${fieldName}` : fieldName.startsWith('input.') ? fieldName : fieldName;
+                        if (selectedNode.kind === 'condition' || selectedNode.kind === 'while' || selectedNode.kind === 'validation' || selectedNode.kind === 'switch') {
+                          updateSelectedNode({}, { leftOperand: expr });
+                        } else if (selectedNode.kind === 'variable') {
+                          updateSelectedNode({}, { expression: expr });
+                        } else if (selectedNode.kind === 'execution' && selectedNode.config?.executionKind === 'query') {
+                          updateSelectedNode({}, { queryFilter: expr });
+                        } else if (selectedNode.kind === 'end') {
+                          updateSelectedNode({}, { outputExpression: expr });
+                        } else if (selectedNode.kind === 'forEach') {
+                          updateSelectedNode({}, { collectionExpression: expr });
+                        }
+                        setStatusMsg(`Bound upstream field '${expr}' onto ${selectedNode.label}.`);
+                      };
+
+                      return upstreamChoices.length > 0 ? (
+                        <div>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>
+                            Upstream outputs (click to bind):
+                          </div>
+                          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                            {upstreamChoices.map((u) => (
+                              <button
+                                key={u.name}
+                                type="button"
+                                className="bf-io-chip"
+                                disabled={!canEdit}
+                                onClick={() => bindUpstreamField(u.name)}
+                                title={`Bind ${u.name} (${u.type})`}
+                              >
+                                {u.name}: {u.type}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null;
+                    })()}
+
+                    <div>
+                      <div style={{ fontSize: 11, fontWeight: 600, marginBottom: 3 }}>Inputs ({(selectedNode.inputSchema ?? []).length})</div>
+                      {(selectedNode.inputSchema ?? []).map((f) => (
+                        <div key={`in-${f.name}`} className="bf-schema-row">
+                          <span className="mono" style={{ fontSize: 11 }}>
+                            {f.name}: {f.type} {f.source ? `← ${f.source}` : ''}
+                          </span>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              className="danger"
+                              style={{ padding: '1px 6px', fontSize: 11 }}
+                              onClick={() =>
+                                updateSelectedNode({
+                                  inputSchema: (selectedNode.inputSchema ?? []).filter((x) => x.name !== f.name),
+                                })
+                              }
+                            >
+                              ×
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div>
+                      <div style={{ fontSize: 11, fontWeight: 600, marginBottom: 3 }}>Outputs ({(selectedNode.outputSchema ?? []).length})</div>
+                      {(selectedNode.outputSchema ?? []).map((f) => (
+                        <div key={`out-${f.name}`} className="bf-schema-row">
+                          <span className="mono" style={{ fontSize: 11 }}>
+                            {f.name}: {f.type}
+                          </span>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              className="danger"
+                              style={{ padding: '1px 6px', fontSize: 11 }}
+                              onClick={() =>
+                                updateSelectedNode({
+                                  outputSchema: (selectedNode.outputSchema ?? []).filter((x) => x.name !== f.name),
+                                })
+                              }
+                            >
+                              ×
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    {canEdit && (
+                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                        <select
+                          aria-label="IO Direction"
+                          value={ioDraftDir}
+                          onChange={(e) => setIoDraftDir(e.target.value as 'input' | 'output')}
+                          style={{ width: 78, fontSize: 11 }}
+                        >
+                          <option value="input">Input</option>
+                          <option value="output">Output</option>
+                        </select>
+                        <input
+                          aria-label="IO Field Name"
+                          placeholder="field"
+                          className="mono"
+                          value={ioDraftName}
+                          onChange={(e) => setIoDraftName(e.target.value)}
+                          style={{ flex: 1, minWidth: 68, fontSize: 11 }}
+                        />
+                        <select
+                          aria-label="IO Field Type"
+                          value={ioDraftType}
+                          onChange={(e) => setIoDraftType(e.target.value)}
+                          style={{ width: 76, fontSize: 11 }}
+                        >
+                          <option value="string">string</option>
+                          <option value="number">number</option>
+                          <option value="int">int</option>
+                          <option value="decimal">decimal</option>
+                          <option value="bool">bool</option>
+                          <option value="object">object</option>
+                          <option value="array">array</option>
+                          <option value="uuid">uuid</option>
+                        </select>
+                        {ioDraftDir === 'input' && (
+                          <input
+                            aria-label="IO Source Expression"
+                            placeholder="source expr"
+                            className="mono"
+                            value={ioDraftSource}
+                            onChange={(e) => setIoDraftSource(e.target.value)}
+                            style={{ flex: 1, minWidth: 80, fontSize: 11 }}
+                          />
+                        )}
+                        <button
+                          type="button"
+                          className="secondary"
+                          style={{ padding: '2px 8px', fontSize: 11 }}
+                          onClick={() => {
+                            const name = ioDraftName.trim();
+                            if (!name) return;
+                            const entry: FlowPortField = {
+                              name,
+                              type: ioDraftType,
+                              ...(ioDraftDir === 'input' && ioDraftSource.trim() ? { source: ioDraftSource.trim() } : {}),
+                            };
+                            if (ioDraftDir === 'input') {
+                              updateSelectedNode({
+                                inputSchema: [...(selectedNode.inputSchema ?? []).filter((x) => x.name !== name), entry],
+                              });
+                            } else {
+                              updateSelectedNode({
+                                outputSchema: [...(selectedNode.outputSchema ?? []).filter((x) => x.name !== name), entry],
+                              });
+                            }
+                            setIoDraftName('');
+                            setIoDraftSource('');
+                          }}
+                        >
+                          + Port
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <hr className="divider" />
                   <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>OUTGOING EDGES</div>
                   {activeFlow.edges.filter((e) => e.fromNodeId === selectedNode.id).length === 0 ? (
                     <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
@@ -1819,7 +2293,23 @@ function FlowBuilderInner({ session, bundle, onSaved, onJumpToCodegen }: FlowBui
             <section className="surface">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 8, flexWrap: 'wrap' }}>
                 <h2 style={{ margin: 0, fontSize: 16 }}>Flow Execution Simulator</h2>
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="secondary"
+                    style={{ padding: '4px 10px', fontSize: 12 }}
+                    onClick={() => handleRunFlowSimulation({ page: 1, pageSize: 5, search: '' })}
+                  >
+                    Test List
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    style={{ padding: '4px 10px', fontSize: 12 }}
+                    onClick={() => handleRunFlowSimulation({ id: '1' })}
+                  >
+                    Test Detail (Id=1)
+                  </button>
                   <button
                     type="button"
                     className="secondary"

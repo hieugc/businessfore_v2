@@ -570,6 +570,7 @@ export class SqliteWorkspaceStore {
               relationships: parsed.relationships ?? [],
               features: parsed.features ?? [],
               workflows: parsed.workflows ?? [],
+              flows: parsed.flows ?? [],
               roles: parsed.roles ?? [],
               grants: parsed.grants ?? [],
               rules: parsed.rules ?? [],

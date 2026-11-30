@@ -94,7 +94,8 @@ export function createSimulationRouter(store: SqliteWorkspaceStore, auth: AuthSe
     if (body.flowId) {
       const flow = (project.manifest.flows ?? []).find((f) => f.id === body.flowId);
       if (flow) {
-        flowSimulationResult = simulateBusinessFlow(flow, body.flowInput ?? {}, project.manifest);
+        const projectFixtures = store.fixturesByProject.get(project.id) ?? null;
+        flowSimulationResult = simulateBusinessFlow(flow, body.flowInput ?? {}, project.manifest, 0, projectFixtures);
       }
     }
 

@@ -22,6 +22,13 @@ export const OPERATOR_REGISTRY: OperatorMetadata[] = [
     elsaActivityType: 'Elsa.HttpEndpoint',
     csharpPattern: 'app.Map{Method}("{path}", ...)',
     defaultConfig: { triggerMethod: 'POST', triggerPath: '/api/flows/execute', entityId: '' },
+    defaultInputSchema: [
+      { name: 'id', type: 'string', required: false, description: 'Route or lookup identifier' },
+      { name: 'amount', type: 'decimal', required: false, description: 'Numeric amount payload' },
+    ],
+    defaultOutputSchema: [
+      { name: 'input', type: 'object', required: true, description: 'Merged HTTP route, query, and body payload' },
+    ],
   },
   {
     kind: 'condition',
@@ -38,6 +45,12 @@ export const OPERATOR_REGISTRY: OperatorMetadata[] = [
     elsaActivityType: 'Elsa.If',
     csharpPattern: 'if ({left} {op} {right}) { ... } else { ... }',
     defaultConfig: { leftOperand: 'totalAmount', operator: '>=', rightOperand: '1000' },
+    defaultInputSchema: [
+      { name: 'leftOperand', type: 'any', required: true, description: 'Value to inspect' },
+    ],
+    defaultOutputSchema: [
+      { name: 'branchResult', type: 'bool', required: true, description: 'Boolean evaluation outcome' },
+    ],
   },
   {
     kind: 'switch',
@@ -54,6 +67,8 @@ export const OPERATOR_REGISTRY: OperatorMetadata[] = [
     elsaActivityType: 'Elsa.Switch',
     csharpPattern: 'switch ({left}) { case ...: default: ... }',
     defaultConfig: { leftOperand: 'input.tier', switchCases: ['VIP', 'Standard'] },
+    defaultInputSchema: [{ name: 'leftOperand', type: 'string', required: true, description: 'Discriminator key' }],
+    defaultOutputSchema: [{ name: 'matchedCase', type: 'string', required: true }],
   },
   {
     kind: 'forEach',
@@ -70,6 +85,11 @@ export const OPERATOR_REGISTRY: OperatorMetadata[] = [
     elsaActivityType: 'Elsa.ForEach',
     csharpPattern: 'foreach (var {item} in {collection}) { ... }',
     defaultConfig: { collectionExpression: 'input.items', itemVarName: 'item', maxIterations: 50 },
+    defaultInputSchema: [{ name: 'items', type: 'array', required: true, source: 'input.items' }],
+    defaultOutputSchema: [
+      { name: 'item', type: 'object', required: true, description: 'Current loop item' },
+      { name: 'itemIndex', type: 'int', required: true, description: 'Zero-based loop index' },
+    ],
   },
   {
     kind: 'while',
@@ -86,6 +106,8 @@ export const OPERATOR_REGISTRY: OperatorMetadata[] = [
     elsaActivityType: 'Elsa.While',
     csharpPattern: 'while ({condition}) { ... }',
     defaultConfig: { leftOperand: 'counter', operator: '<', rightOperand: '3', maxIterations: 10 },
+    defaultInputSchema: [{ name: 'leftOperand', type: 'decimal', required: true }],
+    defaultOutputSchema: [{ name: 'loopIteration', type: 'int', required: true }],
   },
   {
     kind: 'parallel',
@@ -102,6 +124,8 @@ export const OPERATOR_REGISTRY: OperatorMetadata[] = [
     elsaActivityType: 'Elsa.Fork',
     csharpPattern: 'await Task.WhenAll(...)',
     defaultConfig: {},
+    defaultInputSchema: [],
+    defaultOutputSchema: [{ name: 'branchResults', type: 'array', required: false }],
   },
   {
     kind: 'merge',
@@ -115,6 +139,8 @@ export const OPERATOR_REGISTRY: OperatorMetadata[] = [
     elsaActivityType: 'Elsa.Join',
     csharpPattern: '// Converged branch continuation',
     defaultConfig: {},
+    defaultInputSchema: [],
+    defaultOutputSchema: [],
   },
   {
     kind: 'delay',
@@ -128,6 +154,8 @@ export const OPERATOR_REGISTRY: OperatorMetadata[] = [
     elsaActivityType: 'Elsa.Delay',
     csharpPattern: 'await Task.Delay(TimeSpan.FromMilliseconds({ms}), ct)',
     defaultConfig: { delayMs: 1000 },
+    defaultInputSchema: [{ name: 'delayMs', type: 'int', required: false }],
+    defaultOutputSchema: [{ name: 'resumedAt', type: 'datetime', required: false }],
   },
   {
     kind: 'subflow',
@@ -141,6 +169,8 @@ export const OPERATOR_REGISTRY: OperatorMetadata[] = [
     elsaActivityType: 'Elsa.RunWorkflow',
     csharpPattern: 'await _subflowDispatcher.RunAsync("{subflowId}", input, ct)',
     defaultConfig: { subflowId: '', assignResultTo: 'subflowResult' },
+    defaultInputSchema: [{ name: 'payload', type: 'object', required: false, source: 'input' }],
+    defaultOutputSchema: [{ name: 'subflowResult', type: 'object', required: true }],
   },
   {
     kind: 'end',
@@ -154,6 +184,11 @@ export const OPERATOR_REGISTRY: OperatorMetadata[] = [
     elsaActivityType: 'Elsa.WriteHttpResponse',
     csharpPattern: 'return Results.Json(result, statusCode: {statusCode});',
     defaultConfig: { statusCode: 200, outputExpression: '"Completed"' },
+    defaultInputSchema: [{ name: 'result', type: 'any', required: false }],
+    defaultOutputSchema: [
+      { name: 'statusCode', type: 'int', required: true },
+      { name: 'body', type: 'any', required: true },
+    ],
   },
 
   // Data Operations
@@ -169,6 +204,8 @@ export const OPERATOR_REGISTRY: OperatorMetadata[] = [
     elsaActivityType: 'Elsa.SetVariable',
     csharpPattern: 'var {varName} = {expression};',
     defaultConfig: { varName: 'totalAmount', varType: 'decimal', expression: 'input.amount' },
+    defaultInputSchema: [{ name: 'expression', type: 'any', required: true, source: 'input.amount' }],
+    defaultOutputSchema: [{ name: 'totalAmount', type: 'decimal', required: true }],
   },
   {
     kind: 'transform',
@@ -182,6 +219,8 @@ export const OPERATOR_REGISTRY: OperatorMetadata[] = [
     elsaActivityType: 'BusinessForge.TransformObject',
     csharpPattern: 'var {varName} = mapper.Map(...);',
     defaultConfig: { varName: 'mappedDto', transformMapping: { status: '"Pending"', source: '"Flow"' } },
+    defaultInputSchema: [{ name: 'source', type: 'object', required: false, source: 'input' }],
+    defaultOutputSchema: [{ name: 'mappedDto', type: 'object', required: true }],
   },
 
   // Business Operations
@@ -197,6 +236,8 @@ export const OPERATOR_REGISTRY: OperatorMetadata[] = [
     elsaActivityType: 'BusinessForge.ValidateRule',
     csharpPattern: 'if (!ValidateRule(...)) return Results.ValidationProblem(...);',
     defaultConfig: { ruleId: '', leftOperand: 'input.amount', errorCode: 'VALIDATION_FAILED', errorMessage: 'Validation rule failed' },
+    defaultInputSchema: [{ name: 'candidate', type: 'any', required: true, source: 'input.amount' }],
+    defaultOutputSchema: [{ name: 'validationPassed', type: 'bool', required: true }],
   },
   {
     kind: 'execution',
@@ -210,6 +251,14 @@ export const OPERATOR_REGISTRY: OperatorMetadata[] = [
     elsaActivityType: 'BusinessForge.ExecuteAction',
     csharpPattern: 'await _db.SaveChangesAsync(ct);',
     defaultConfig: { executionKind: 'save', target: '', assignResultTo: 'execResult' },
+    defaultInputSchema: [
+      { name: 'filter', type: 'string', required: false, source: 'input.search' },
+      { name: 'page', type: 'int', required: false, source: 'input.page' },
+      { name: 'pageSize', type: 'int', required: false, source: 'input.pageSize' },
+    ],
+    defaultOutputSchema: [
+      { name: 'execResult', type: 'object', required: true, description: 'Query result (items/totalCount or single entity) or save status' },
+    ],
   },
   {
     kind: 'stateTransition',
@@ -223,6 +272,8 @@ export const OPERATOR_REGISTRY: OperatorMetadata[] = [
     elsaActivityType: 'BusinessForge.StateTransition',
     csharpPattern: 'await stateMachine.FireAsync("{triggerId}");',
     defaultConfig: { workflowId: '', triggerId: '', assignResultTo: 'transitionResult' },
+    defaultInputSchema: [{ name: 'triggerId', type: 'string', required: true }],
+    defaultOutputSchema: [{ name: 'transitionResult', type: 'object', required: true }],
   },
   {
     kind: 'notification',
@@ -236,6 +287,11 @@ export const OPERATOR_REGISTRY: OperatorMetadata[] = [
     elsaActivityType: 'Elsa.SendEmail',
     csharpPattern: 'await _notifier.SendAsync("{channel}", {recipient}, ct);',
     defaultConfig: { notificationChannel: 'email', recipientExpression: 'input.email', expression: '"Action completed"' },
+    defaultInputSchema: [
+      { name: 'recipient', type: 'string', required: true, source: 'input.email' },
+      { name: 'message', type: 'string', required: true },
+    ],
+    defaultOutputSchema: [{ name: 'lastNotification', type: 'object', required: true }],
   },
 
   // Error Handling
@@ -254,6 +310,8 @@ export const OPERATOR_REGISTRY: OperatorMetadata[] = [
     elsaActivityType: 'Elsa.Try',
     csharpPattern: 'try { ... } catch (Exception ex) { ... }',
     defaultConfig: { retryCount: 2, errorCode: 'FLOW_ERROR', errorMessage: 'Handled execution error' },
+    defaultInputSchema: [],
+    defaultOutputSchema: [{ name: 'lastError', type: 'object', required: false }],
   },
 ];
 
@@ -267,6 +325,7 @@ export function buildFlowDraftFromPrompt(promptText: string, manifest: BusinessM
   const firstEntity = manifest.entities[0]?.name || 'Record';
   const matchedEntity =
     manifest.entities.find((e) => lower.includes(e.name.toLowerCase()))?.name || firstEntity;
+  const matchedEntityDef = manifest.entities.find((e) => e.name === matchedEntity);
   const firstRule = manifest.rules?.find((r) => r.entityId === matchedEntity) || manifest.rules?.[0];
   const firstWorkflow = manifest.workflows?.find((w) => w.entityId === matchedEntity) || manifest.workflows?.[0];
 
@@ -302,6 +361,314 @@ export function buildFlowDraftFromPrompt(promptText: string, manifest: BusinessM
     });
   };
 
+  // Detect Query List / Detail prompts ("lấy danh sách", "xem chi tiết", "list products", "get detail")
+  const wantsList = /(lấy danh sách|danh sách|list\s|get\s+all|paginate|tìm kiếm|search)/i.test(prompt);
+  const wantsDetail = /(xem chi tiết|chi tiết|by\s*id|detail|single\s|find\s*one|\{id\})/i.test(prompt);
+  const hasMutationSignals = /(validate|kiểm tra|duyệt|approve|save|lưu|create|update|delete|if\s+amount|>=|<=)/i.test(prompt);
+
+  if ((wantsList || wantsDetail) && !hasMutationSignals) {
+    const entitySlug = toSnake(matchedEntity);
+    const pkField = matchedEntityDef?.primaryKey || 'Id';
+    const listVar = `${matchedEntity.charAt(0).toLowerCase()}${matchedEntity.slice(1)}List`;
+    const itemVar = `${matchedEntity.charAt(0).toLowerCase()}${matchedEntity.slice(1)}Detail`;
+
+    if (wantsList && wantsDetail) {
+      const nStart = uid('n_start');
+      const nCond = uid('n_cond_id');
+      const nList = uid('n_query_list');
+      const nEndList = uid('n_end_list');
+      const nDetail = uid('n_query_detail');
+      const nCheckFound = uid('n_cond_found');
+      const nEnd404 = uid('n_end_404');
+      const nEndDetail = uid('n_end_detail');
+
+      nodes.push(
+        {
+          id: nStart,
+          kind: 'start',
+          label: `GET ${matchedEntity} List / Detail`,
+          x: 40,
+          y: 210,
+          config: {
+            triggerMethod: 'GET',
+            triggerPath: `/api/${manifest.project}/${entitySlug}`,
+            entityId: matchedEntity,
+            queryParams: [
+              { name: 'id', type: 'string', required: false, description: `Optional ${matchedEntity} ${pkField} for detail view` },
+              { name: 'search', type: 'string', required: false, description: 'Search keyword' },
+              { name: 'page', type: 'int', required: false, description: '1-based page number' },
+              { name: 'pageSize', type: 'int', required: false, description: 'Page size (default 10)' },
+            ],
+          },
+          outputSchema: [
+            { name: 'id', type: 'string', required: false, source: 'input.id' },
+            { name: 'search', type: 'string', required: false, source: 'input.search' },
+            { name: 'page', type: 'int', required: false, source: 'input.page' },
+            { name: 'pageSize', type: 'int', required: false, source: 'input.pageSize' },
+          ],
+        },
+        {
+          id: nCond,
+          kind: 'condition',
+          label: 'Is input.id empty?',
+          x: 310,
+          y: 210,
+          config: { leftOperand: 'input.id', operator: 'isEmpty', rightOperand: '' },
+          inputSchema: [{ name: 'id', type: 'string', required: false, source: 'input.id' }],
+        },
+        {
+          id: nList,
+          kind: 'execution',
+          label: `Query ${matchedEntity} List`,
+          x: 600,
+          y: 80,
+          config: {
+            executionKind: 'query',
+            queryMode: 'list',
+            target: matchedEntity,
+            assignResultTo: listVar,
+            queryFilter: 'input.search',
+            querySort: 'input.sort',
+            queryPage: 'input.page',
+            queryPageSize: 'input.pageSize',
+          },
+          inputSchema: [
+            { name: 'search', type: 'string', source: 'input.search' },
+            { name: 'page', type: 'int', source: 'input.page' },
+            { name: 'pageSize', type: 'int', source: 'input.pageSize' },
+          ],
+          outputSchema: [
+            { name: listVar, type: 'object', required: true, description: '{ items, totalCount, page, pageSize }' },
+          ],
+        },
+        {
+          id: nEndList,
+          kind: 'end',
+          label: `End 200 (${matchedEntity} Page)`,
+          x: 890,
+          y: 80,
+          config: { statusCode: 200, outputExpression: listVar },
+          inputSchema: [{ name: 'result', type: 'object', source: listVar }],
+        },
+        {
+          id: nDetail,
+          kind: 'execution',
+          label: `Get ${matchedEntity} By Id`,
+          x: 600,
+          y: 330,
+          config: {
+            executionKind: 'query',
+            queryMode: 'detail',
+            target: matchedEntity,
+            assignResultTo: itemVar,
+            queryFilter: 'input.id',
+          },
+          inputSchema: [{ name: 'id', type: 'string', required: true, source: 'input.id' }],
+          outputSchema: [{ name: itemVar, type: 'object', required: false, description: `${matchedEntity} record or null` }],
+        },
+        {
+          id: nCheckFound,
+          kind: 'condition',
+          label: `Is ${itemVar} missing?`,
+          x: 890,
+          y: 330,
+          config: { leftOperand: itemVar, operator: 'isEmpty', rightOperand: '' },
+          inputSchema: [{ name: itemVar, type: 'object', source: itemVar }],
+        },
+        {
+          id: nEnd404,
+          kind: 'end',
+          label: 'End 404 (Not Found)',
+          x: 1180,
+          y: 240,
+          config: { statusCode: 404, outputExpression: '"Record not found"' },
+        },
+        {
+          id: nEndDetail,
+          kind: 'end',
+          label: `End 200 (${matchedEntity} Detail)`,
+          x: 1180,
+          y: 410,
+          config: { statusCode: 200, outputExpression: itemVar },
+          inputSchema: [{ name: 'result', type: 'object', source: itemVar }],
+        }
+      );
+
+      link(nStart, nCond, 'default');
+      link(nCond, nList, 'true', 'List All');
+      link(nList, nEndList, 'default');
+      link(nCond, nDetail, 'false', 'By Id');
+      link(nDetail, nCheckFound, 'default');
+      link(nCheckFound, nEnd404, 'true', 'Not Found');
+      link(nCheckFound, nEndDetail, 'false', 'Found');
+
+      return {
+        id: flowId,
+        name: `ListAndGet${matchedEntity}Flow`,
+        entityId: matchedEntity,
+        description: `Drafted typed List & Detail query flow from prompt: ${prompt.slice(0, 160)}`,
+        nodes,
+        edges,
+      };
+    }
+
+    if (wantsDetail) {
+      const nStart = uid('n_start');
+      const nDetail = uid('n_query_detail');
+      const nCheck = uid('n_cond_found');
+      const nEnd404 = uid('n_end_404');
+      const nEnd200 = uid('n_end_200');
+
+      nodes.push(
+        {
+          id: nStart,
+          kind: 'start',
+          label: `GET ${matchedEntity} Detail`,
+          x: 40,
+          y: 190,
+          config: {
+            triggerMethod: 'GET',
+            triggerPath: `/api/${manifest.project}/${entitySlug}/{id}`,
+            entityId: matchedEntity,
+            routeParams: [{ name: 'id', type: 'string', required: true, description: `${matchedEntity} ${pkField}` }],
+          },
+          outputSchema: [{ name: 'id', type: 'string', required: true, source: 'input.id' }],
+        },
+        {
+          id: nDetail,
+          kind: 'execution',
+          label: `Lookup ${matchedEntity} By Id`,
+          x: 320,
+          y: 190,
+          config: {
+            executionKind: 'query',
+            queryMode: 'detail',
+            target: matchedEntity,
+            assignResultTo: itemVar,
+            queryFilter: 'input.id',
+          },
+          inputSchema: [{ name: 'id', type: 'string', required: true, source: 'input.id' }],
+          outputSchema: [{ name: itemVar, type: 'object', required: false }],
+        },
+        {
+          id: nCheck,
+          kind: 'condition',
+          label: `Is ${itemVar} null?`,
+          x: 610,
+          y: 190,
+          config: { leftOperand: itemVar, operator: 'isEmpty', rightOperand: '' },
+          inputSchema: [{ name: itemVar, type: 'object', source: itemVar }],
+        },
+        {
+          id: nEnd404,
+          kind: 'end',
+          label: 'End 404 (Not Found)',
+          x: 900,
+          y: 100,
+          config: { statusCode: 404, outputExpression: `"${matchedEntity} not found"` },
+        },
+        {
+          id: nEnd200,
+          kind: 'end',
+          label: `End 200 (${matchedEntity})`,
+          x: 900,
+          y: 280,
+          config: { statusCode: 200, outputExpression: itemVar },
+          inputSchema: [{ name: 'result', type: 'object', source: itemVar }],
+        }
+      );
+
+      link(nStart, nDetail, 'default');
+      link(nDetail, nCheck, 'default');
+      link(nCheck, nEnd404, 'true', 'Missing');
+      link(nCheck, nEnd200, 'false', 'Found');
+
+      return {
+        id: flowId,
+        name: `Get${matchedEntity}DetailFlow`,
+        entityId: matchedEntity,
+        description: `Drafted typed Detail query flow from prompt: ${prompt.slice(0, 160)}`,
+        nodes,
+        edges,
+      };
+    }
+
+    // List only
+    const nStart = uid('n_start');
+    const nList = uid('n_query_list');
+    const nEnd = uid('n_end_list');
+    nodes.push(
+      {
+        id: nStart,
+        kind: 'start',
+        label: `GET ${matchedEntity} List`,
+        x: 40,
+        y: 190,
+        config: {
+          triggerMethod: 'GET',
+          triggerPath: `/api/${manifest.project}/${entitySlug}`,
+          entityId: matchedEntity,
+          queryParams: [
+            { name: 'search', type: 'string', required: false, description: 'Search keyword' },
+            { name: 'sort', type: 'string', required: false, description: 'Sort field (e.g. Name or -Price)' },
+            { name: 'page', type: 'int', required: false, description: '1-based page number' },
+            { name: 'pageSize', type: 'int', required: false, description: 'Items per page' },
+          ],
+        },
+        outputSchema: [
+          { name: 'search', type: 'string', source: 'input.search' },
+          { name: 'sort', type: 'string', source: 'input.sort' },
+          { name: 'page', type: 'int', source: 'input.page' },
+          { name: 'pageSize', type: 'int', source: 'input.pageSize' },
+        ],
+      },
+      {
+        id: nList,
+        kind: 'execution',
+        label: `Query ${matchedEntity} Page`,
+        x: 330,
+        y: 190,
+        config: {
+          executionKind: 'query',
+          queryMode: 'list',
+          target: matchedEntity,
+          assignResultTo: listVar,
+          queryFilter: 'input.search',
+          querySort: 'input.sort',
+          queryPage: 'input.page',
+          queryPageSize: 'input.pageSize',
+        },
+        inputSchema: [
+          { name: 'search', type: 'string', source: 'input.search' },
+          { name: 'sort', type: 'string', source: 'input.sort' },
+          { name: 'page', type: 'int', source: 'input.page' },
+          { name: 'pageSize', type: 'int', source: 'input.pageSize' },
+        ],
+        outputSchema: [{ name: listVar, type: 'object', required: true, description: 'PagedResult{items,totalCount}' }],
+      },
+      {
+        id: nEnd,
+        kind: 'end',
+        label: `End 200 (${matchedEntity} Page)`,
+        x: 640,
+        y: 190,
+        config: { statusCode: 200, outputExpression: listVar },
+        inputSchema: [{ name: 'result', type: 'object', source: listVar }],
+      }
+    );
+    link(nStart, nList, 'default');
+    link(nList, nEnd, 'default');
+
+    return {
+      id: flowId,
+      name: `List${matchedEntity}Flow`,
+      entityId: matchedEntity,
+      description: `Drafted typed List query flow from prompt: ${prompt.slice(0, 160)}`,
+      nodes,
+      edges,
+    };
+  }
+
   let x = 40;
   const yMid = 190;
 
@@ -313,6 +680,10 @@ export function buildFlowDraftFromPrompt(promptText: string, manifest: BusinessM
     x,
     y: yMid,
     config: { triggerMethod: 'POST', triggerPath: apiPath, entityId: matchedEntity },
+    outputSchema: [
+      { name: 'amount', type: 'decimal', source: 'input.amount' },
+      { name: 'email', type: 'string', source: 'input.email' },
+    ],
   });
   let tailId = startId;
 

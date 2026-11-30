@@ -59,7 +59,7 @@ export async function createControlApiApp(options: ControlApiOptions = {}): Prom
   app.use(createCodegenRouter(store, auth));
   app.use(createSimulationRouter(store, auth));
   app.use(createPublicationRouter(store, auth));
-  app.use(createMcpRouter(auth));
+  app.use(createMcpRouter(store, auth));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API route not found' });

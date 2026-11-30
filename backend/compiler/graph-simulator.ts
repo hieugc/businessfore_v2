@@ -1,4 +1,4 @@
-import type { BusinessManifest, RuleDef, WorkflowDef } from './contracts.ts';
+import type { BusinessManifest, FixtureFile, RuleDef, WorkflowDef } from './contracts.ts';
 
 export function analyzeExecutionGraph(manifest: BusinessManifest) {
   const features = manifest.features ?? [];
@@ -258,19 +258,30 @@ function resolveFlowValue(expr: string | undefined, vars: Record<string, unknown
   // Support dotted path lookup: input.amount, mapped.tier, item.sku, etc.
   if (trimmed.includes('.')) {
     const parts = trimmed.split('.');
-    let cur: unknown = vars[parts[0]];
-    if (cur === undefined && parts[0] !== 'input') {
-      cur = (vars.input as Record<string, unknown> | undefined)?.[parts[0]];
-    }
-    for (let i = 1; i < parts.length; i += 1) {
-      if (cur !== null && cur !== undefined && typeof cur === 'object') {
-        cur = (cur as Record<string, unknown>)[parts[i]];
-      } else {
-        cur = undefined;
-        break;
+    if (parts[0] === 'input' || parts[0] in vars) {
+      let cur: unknown = vars[parts[0]];
+      for (let i = 1; i < parts.length; i += 1) {
+        if (cur !== null && cur !== undefined && typeof cur === 'object') {
+          cur = (cur as Record<string, unknown>)[parts[i]];
+        } else {
+          return undefined;
+        }
       }
+      return cur;
     }
-    if (cur !== undefined) return cur;
+    const inputObj = (vars.input as Record<string, unknown> | undefined) ?? {};
+    if (parts[0] in inputObj) {
+      let cur: unknown = inputObj[parts[0]];
+      for (let i = 1; i < parts.length; i += 1) {
+        if (cur !== null && cur !== undefined && typeof cur === 'object') {
+          cur = (cur as Record<string, unknown>)[parts[i]];
+        } else {
+          return undefined;
+        }
+      }
+      return cur;
+    }
+    return undefined;
   }
   if (trimmed in vars) return vars[trimmed];
   const inputObj = (vars.input as Record<string, unknown> | undefined) ?? {};
@@ -285,11 +296,23 @@ function evaluateConditionNode(
   rightRaw: string | undefined,
   vars: Record<string, unknown>
 ): boolean {
-  const left = resolveFlowValue(leftRaw, vars);
+  const rawTrimmed = leftRaw ? String(leftRaw).trim() : '';
+  const inputObj = (vars.input as Record<string, unknown> | undefined) ?? {};
+  const isUnboundBareIdentifier =
+    (op || '==') === 'isEmpty' &&
+    /^[A-Za-z_][A-Za-z0-9_]*$/.test(rawTrimmed) &&
+    !(rawTrimmed in vars) &&
+    !(rawTrimmed in inputObj);
+  const left = isUnboundBareIdentifier ? undefined : resolveFlowValue(leftRaw, vars);
   const right = resolveFlowValue(rightRaw, vars);
   switch (op || '==') {
     case 'isEmpty':
-      return left === null || left === undefined || String(left).trim() === '';
+      return (
+        left === null ||
+        left === undefined ||
+        (Array.isArray(left) && left.length === 0) ||
+        String(left).trim() === ''
+      );
     case 'contains':
       return String(left ?? '').toLowerCase().includes(String(right ?? '').toLowerCase());
     case '>':
@@ -316,11 +339,50 @@ export interface FlowTraceStep {
   branchTaken?: string;
 }
 
+function buildQueryRecords(
+  target: string,
+  manifest?: BusinessManifest,
+  fixtures?: FixtureFile | null
+): Array<Record<string, unknown>> {
+  const fromFixtures = (fixtures?.fixtures ?? [])
+    .filter((f) => f.entityId.toLowerCase() === target.toLowerCase())
+    .map((f, idx) => ({
+      Id: f.fields.Id ?? f.fields.id ?? f.stableKey ?? `${target.toLowerCase()}-${idx + 1}`,
+      stableKey: f.stableKey,
+      ...f.fields,
+    }));
+  if (fromFixtures.length > 0) return fromFixtures;
+
+  const entity = manifest?.entities.find((e) => e.name.toLowerCase() === target.toLowerCase());
+  const pk = entity?.primaryKey || 'Id';
+  return [1, 2, 3].map((n) => {
+    const rec: Record<string, unknown> = {};
+    if (entity) {
+      for (const f of entity.fields) {
+        const t = f.type.toLowerCase();
+        if (f.name === pk || f.name.toLowerCase() === 'id') {
+          rec[f.name] = t === 'int' || t === 'long' ? n : `${target.toLowerCase()}-${n}`;
+        } else if (t === 'decimal' || t === 'int' || t === 'long') {
+          rec[f.name] = n * 100;
+        } else if (t === 'bool' || t === 'boolean') {
+          rec[f.name] = n % 2 === 1;
+        } else {
+          rec[f.name] = `${target} Sample ${n}`;
+        }
+      }
+    }
+    if (!(pk in rec)) rec[pk] = `${target.toLowerCase()}-${n}`;
+    if (!('Id' in rec)) rec.Id = rec[pk];
+    return rec;
+  });
+}
+
 export function simulateBusinessFlow(
   flow: import('./contracts.ts').BusinessFlowDef,
   initialInput: Record<string, unknown> = {},
   manifest?: BusinessManifest,
-  depth = 0
+  depth = 0,
+  fixtures?: FixtureFile | null
 ) {
   const vars: Record<string, unknown> = { input: structuredClone(initialInput) };
   for (const [k, v] of Object.entries(initialInput)) {
@@ -615,7 +677,7 @@ export function simulateBusinessFlow(
           detail: `Subflow '${cfg.subflowId}' unavailable or max depth reached`,
         });
       } else {
-        const subResult = simulateBusinessFlow(targetFlow, initialInput, manifest, depth + 1);
+        const subResult = simulateBusinessFlow(targetFlow, initialInput, manifest, depth + 1, fixtures);
         if (cfg.assignResultTo) vars[cfg.assignResultTo] = subResult.output;
         stepsTrace.push({
           nodeId: current.id,
@@ -714,16 +776,135 @@ export function simulateBusinessFlow(
 
     if (current.kind === 'execution') {
       const kind = cfg.executionKind || 'save';
-      const target = cfg.target || flow.entityId || 'Entity';
-      const resultObj = { executed: kind, target, ok: true };
-      if (cfg.assignResultTo) vars[cfg.assignResultTo] = resultObj;
-      stepsTrace.push({
-        nodeId: current.id,
-        kind: current.kind,
-        label: current.label,
-        detail: `${kind} -> ${target}${cfg.assignResultTo ? ` (assigned to ${cfg.assignResultTo})` : ''}`,
-      });
+      const target = cfg.target || flow.entityId || manifest?.entities[0]?.name || 'Entity';
       const nextEdge = pickNextEdge(current.id);
+      const nextNode = nextEdge ? nodeMap.get(nextEdge.toNodeId) : undefined;
+
+      if (kind === 'query') {
+        const records = buildQueryRecords(target, manifest, fixtures);
+        const inputMap = (vars.input as Record<string, unknown> | undefined) ?? {};
+        const inferredDetail =
+          cfg.queryMode === 'detail' ||
+          (!cfg.queryMode && (vars.id !== undefined || inputMap.id !== undefined) && !String(cfg.queryPage || cfg.queryFilter || '').includes('search'));
+        const mode = cfg.queryMode || (inferredDetail ? 'detail' : 'list');
+        const assignKey = (cfg.assignResultTo || 'queryResult').trim();
+
+        if (mode === 'detail') {
+          const rawLookup =
+            (cfg.queryFilter ? resolveFlowValue(cfg.queryFilter, vars) : undefined) ??
+            inputMap.id ??
+            vars.id;
+          const lookupStr =
+            rawLookup !== undefined && rawLookup !== null && String(rawLookup) !== 'input.id'
+              ? String(rawLookup).trim().toLowerCase()
+              : '';
+          const entityDef = manifest?.entities.find((e) => e.name.toLowerCase() === target.toLowerCase());
+          const pkField = entityDef?.primaryKey || 'Id';
+          const matched = lookupStr
+            ? records.find((r) =>
+                [pkField, 'Id', 'id', 'stableKey', 'Sku', 'Code', 'Email', 'Name'].some(
+                  (k) => r[k] !== undefined && String(r[k]).toLowerCase() === lookupStr
+                )
+              ) ?? null
+            : null;
+          vars[assignKey] = matched;
+          stepsTrace.push({
+            nodeId: current.id,
+            kind: current.kind,
+            label: current.label,
+            detail: matched
+              ? `query[detail] ${target}(${lookupStr || '*'}) -> 1 record (${assignKey})`
+              : `query[detail] ${target}(${lookupStr || 'empty'}) -> null (${assignKey})`,
+          });
+
+          if (!matched && nextNode?.kind === 'end' && (nextNode.config?.statusCode ?? 200) < 400) {
+            return {
+              flowId: flow.id,
+              outcome: 'rejected' as const,
+              statusCode: 404,
+              visitedNodeIds,
+              visitedEdgeIds,
+              stepsTrace,
+              finalVariables: vars,
+              output: { errorCode: 'NOT_FOUND', message: `${target} '${lookupStr}' not found.` },
+            };
+          }
+        } else {
+          const rawFilter =
+            (cfg.queryFilter ? resolveFlowValue(cfg.queryFilter, vars) : undefined) ??
+            inputMap.search ??
+            inputMap.q ??
+            inputMap.filter;
+          const filterStr =
+            rawFilter !== undefined &&
+            rawFilter !== null &&
+            !String(rawFilter).startsWith('input.')
+              ? String(rawFilter).trim().toLowerCase()
+              : '';
+          let filtered = filterStr
+            ? records.filter((r) => JSON.stringify(r).toLowerCase().includes(filterStr))
+            : [...records];
+
+          const rawSort =
+            (cfg.querySort ? resolveFlowValue(cfg.querySort, vars) : undefined) ?? inputMap.sort;
+          const sortStr =
+            rawSort !== undefined && rawSort !== null && !String(rawSort).startsWith('input.')
+              ? String(rawSort).trim()
+              : '';
+          if (sortStr) {
+            const desc = sortStr.startsWith('-') || sortStr.toLowerCase().endsWith(' desc');
+            const sortKey = sortStr.replace(/^-/, '').replace(/\s+(asc|desc)$/i, '').trim();
+            filtered.sort((a, b) => {
+              const av = a[sortKey];
+              const bv = b[sortKey];
+              const cmp =
+                typeof av === 'number' && typeof bv === 'number'
+                  ? av - bv
+                  : String(av ?? '').localeCompare(String(bv ?? ''));
+              return desc ? -cmp : cmp;
+            });
+          }
+
+          if (mode === 'count') {
+            const countResult = { count: filtered.length, target };
+            vars[assignKey] = countResult;
+            stepsTrace.push({
+              nodeId: current.id,
+              kind: current.kind,
+              label: current.label,
+              detail: `query[count] ${target} -> ${filtered.length} (${assignKey})`,
+            });
+          } else {
+            const rawPage = (cfg.queryPage ? resolveFlowValue(cfg.queryPage, vars) : undefined) ?? inputMap.page;
+            const rawPageSize =
+              (cfg.queryPageSize ? resolveFlowValue(cfg.queryPageSize, vars) : undefined) ?? inputMap.pageSize;
+            const page = Math.max(1, Number(rawPage) || 1);
+            const pageSize = Math.max(1, Math.min(100, Number(rawPageSize) || 10));
+            const totalCount = filtered.length;
+            const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+            const startIdx = (page - 1) * pageSize;
+            const items = filtered.slice(startIdx, startIdx + pageSize);
+            const pageObj = { items, totalCount, page, pageSize, totalPages };
+            vars[assignKey] = pageObj;
+            stepsTrace.push({
+              nodeId: current.id,
+              kind: current.kind,
+              label: current.label,
+              detail: `query[list] ${target} page=${page}/${totalPages} -> ${items.length} of ${totalCount} (${assignKey})`,
+            });
+          }
+        }
+      } else {
+        const resultObj = { executed: kind, target, ok: true };
+        if (cfg.assignResultTo) vars[cfg.assignResultTo] = resultObj;
+        stepsTrace.push({
+          nodeId: current.id,
+          kind: current.kind,
+          label: current.label,
+          detail: `${kind} -> ${target}${cfg.assignResultTo ? ` (assigned to ${cfg.assignResultTo})` : ''}`,
+        });
+      }
+
       if (nextEdge) visitedEdgeIds.push(nextEdge.id);
       current = nextEdge ? nodeMap.get(nextEdge.toNodeId) : undefined;
       continue;

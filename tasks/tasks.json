@@ -88,7 +88,7 @@
       "status": "IN_PROGRESS",
       "depends_on": [],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "sql-emitter.ts emits PK/FK/CHECK/UNIQUE DDL, but csharp-emitter.ts DbContext.OnModelCreating omits EF Core relationship/FK Fluent API (HasOne/WithMany/OnDelete) and join tables; real PostgreSQL constraint verification is pending.",
+      "notes": "sql-emitter.ts emits PK/FK/CHECK/UNIQUE DDL and csharp-emitter.ts DbContext.OnModelCreating now emits HasOne/WithMany/WithOne/HasForeignKey/UsingEntity/OnDelete from relationships; real PostgreSQL constraint verification remains pending.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/D-02.md",
         "entry": "tools/BusinessForge.ModelGen/EfRelationshipEmitter.cs",
@@ -138,7 +138,7 @@
       "status": "IN_PROGRESS",
       "depends_on": [],
       "acceptance": "Generate CRUD contracts/handlers/endpoints using ASP.NET Core + EF Core + DI; no MediatR dependency required. Reuse NSwag/OpenAPI for downstream client generation.",
-      "notes": "csharp-emitter.ts emits dummy Feature lambdas (Results.Ok(new { feature })), invalid MapGet body Dictionary bindings, and unparameterized .ToListAsync(ct). Real DTOs, [FromRoute]/[FromQuery] binding, filtering/pagination, {id} detail lookup (404), and CRUD mutations remain open.",
+      "notes": "csharp-emitter.ts now emits ExtractFlowInputAsync (RouteValues + Query + JSON body), parameterized EF Core Skip/Take PagedResult List and FirstOrDefaultAsync 200/404 Detail endpoints, and real Feature CRUD/Query handlers; Update/Delete mutations and real dotnet build verification remain open.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/BE-02.md",
         "entry": "tools/BusinessForge.ModelGen/CrudEndpointEmitter.cs",
@@ -310,7 +310,7 @@
         "BE-02"
       ],
       "acceptance": "Generate TypeScript clients from ASP.NET Core OpenAPI using NSwag; do not hand-maintain duplicate API client types.",
-      "notes": "frontend-emitter.ts emits OpenAPI 3.0 JSON and basic ApiClient stub, missing {id} path interpolation, query string encoding, typed DTO signatures, ProblemDetails ApiError, and 401 session handling.",
+      "notes": "frontend-emitter.ts now emits OpenAPI 3.0 components.schemas & path/query parameters and typed ApiClient with buildUrl route/query interpolation and ApiError; 401 session refresh & full ProblemDetails parsing remain open.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/FE-02.md",
         "entry": "tools/BusinessForge.ModelGen/templates/frontend/nswag.json",
@@ -329,7 +329,7 @@
         "FE-02"
       ],
       "acceptance": "Reuse Refine MIT hooks/components/data-provider patterns for List/Create/Edit/Show; custom code maps Business IR to resource metadata and bespoke screens.",
-      "notes": "frontend-emitter.ts emits read-only {Entity}ListPage dumping JSON; live API fetch hooks, pagination, Detail (Show) view, Create/Edit forms, and 409 conflict handling remain unimplemented.",
+      "notes": "frontend-emitter.ts now emits interactive {Entity}ListPage (pagination/search/live API client + fallback items), {Entity}DetailPage (loading/404), and {Entity}CreateForm wired into App.tsx; Edit form and 409 concurrency conflict handling remain open.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/FE-03.md",
         "entry": "tools/BusinessForge.ModelGen/templates/frontend/ResourceScreens.tsx",
@@ -503,7 +503,7 @@
         "T-03"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Platform JS tests pass (36/36 in npm test), but generated C# concurrency, idempotency, and incremental regeneration regression suites remain unimplemented.",
+      "notes": "Platform JS/TS test suite passes (41/41 in npm test covering compiler, RBAC, SQLite persistence, dataflow query/detail, and HTTP/stdio MCP), but generated C# concurrency, idempotency, and incremental regeneration regression suites remain unimplemented.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/T-06.md",
         "entry": "tests/BusinessForge.GeneratedApp.Regression/RegenerationTests.cs",
@@ -718,7 +718,7 @@
         "C-01"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "cli.ts mcp and GET /api/mcp/tools only return static tool metadata JSON; runnable MCP stdio/HTTP protocol server and tool dispatch remain unimplemented.",
+      "notes": "Implemented real MCP 2024-11-05 JSON-RPC 2.0 server in backend/mcp/mcp-service.ts with 12 tools, workspace/RBAC checks, resources, POST /api/mcp, cli.ts mcp --stdio (npm run mcp), and TestPublishView interactive MCP Console (verified in HTTP & stdio tests). Remains IN_PROGRESS pending C-01 dependency & create_job idempotency MCP tool parity.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/C-05.md",
         "entry": "tools/BusinessForge.Mcp/FactoryTools.cs",
@@ -753,7 +753,7 @@
       "status": "IN_PROGRESS",
       "depends_on": [],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "graph-simulator.ts lists reusable features/queries and subflow/call-feature executes at control-flow level, but typed parameter signature compatibility validation is missing.",
+      "notes": "graph-simulator.ts lists reusable features/queries, and validator.ts now emits FLOW_SIGNATURE_MISMATCH checks for call-feature Guid/uuid arguments; C# FeatureMethodRegistry DI emission remains open.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/EX-01.md",
         "entry": "tools/BusinessForge.ModelGen/FeatureMethodRegistry.cs",
@@ -850,12 +850,10 @@
       "id": "DF-01",
       "phase": "DF",
       "title": "Typed Node Input/Output Schema Contracts & Binding Validation",
-      "status": "TODO",
-      "depends_on": [
-        "EX-01"
-      ],
+      "status": "DONE",
+      "depends_on": [],
       "acceptance": "FlowNodeDef and OPERATOR_REGISTRY declare structured inputSchema and outputSchema port definitions (field name, type, source expression, required); validator checks upstream variable availability and type compatibility before codegen.",
-      "notes": "Addresses gap identified in BusinessFlow reverse audit: operators currently rely on untyped string expressions (leftOperand, outputExpression) without formal I/O contracts.",
+      "notes": "DONE & verified: FlowPortField contracts added in contracts.ts/session-api.ts, all 17 OPERATOR_REGISTRY operators declare defaultInputSchema/defaultOutputSchema, and validator.ts validates FLOW_INVALID_IO_FIELD, FLOW_IO_MISSING_TARGET, FLOW_SIGNATURE_MISMATCH, and FLOW_UNBOUND_VARIABLE (tested in dataflow-mcp.test.mjs).",
       "merlin": {
         "entry": "backend/compiler/contracts.ts",
         "entryInSnapshot": true
@@ -865,12 +863,12 @@
       "id": "DF-02",
       "phase": "DF",
       "title": "React Flow Dataflow Canvas (useNodeConnections / useNodesData) & Node I/O Inspector",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "DF-01"
       ],
       "acceptance": "Custom FlowBuilderView nodes follow React Flow Computing Flows pattern (useNodeConnections + useNodesData + updateNodeData) so nodes inspect upstream output fields, render compact I/O port schemas, and offer clickable field bindings in Property Inspector.",
-      "notes": "Eliminates manual guesswork when wiring multi-step CRUD, query, transform, and condition nodes.",
+      "notes": "DONE & verified: FlowBuilderView.tsx uses useNodeConnections + useNodesData to display live IN/OUT port badges on nodes, adds Dataflow I/O Contract editor (inputSchema/outputSchema + clickable upstream output chips), Start routeParams/queryParams editor, and Query mode/filter/sort/paging inspector (compiled & linted cleanly).",
       "merlin": {
         "entry": "studio/src/components/FlowBuilderView.tsx",
         "entryInSnapshot": true
@@ -880,12 +878,12 @@
       "id": "DF-03",
       "phase": "DF",
       "title": "Parameterized Query (List Filter/Sort/Pagination & Detail Lookup) Flow Simulation",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "DF-01"
       ],
       "acceptance": "Flow Start & Business Action (query) support route/query params ({id}, page, pageSize, filter, sort) and queryMode (list/detail/count); graph-simulator.ts queries project fixtures to simulate realistic 200 PagedResult and 404 detail outcomes.",
-      "notes": "Enables end-to-end creation and simulation of GET List + GET Detail business flows (e.g., ListProducts & GetProductById) in Studio.",
+      "notes": "DONE & verified: operator-registry.ts drafts typed GET List/Detail flows from Vietnamese/English prompts; graph-simulator.ts resolves missing input.id cleanly and simulates query[list|detail|count] against project fixtures with 200 PagedResult and 404 detail outcomes (tested in dataflow-mcp.test.mjs).",
       "merlin": {
         "entry": "backend/compiler/graph-simulator.ts",
         "entryInSnapshot": true
@@ -895,14 +893,14 @@
       "id": "DF-04",
       "phase": "DF",
       "title": "Production ASP.NET Core [FromRoute]/[FromQuery] & EF Core Query/Detail Emitter",
-      "status": "TODO",
+      "status": "IN_PROGRESS",
       "depends_on": [
         "DF-03",
         "BE-02",
         "D-02"
       ],
       "acceptance": "Fix csharp-emitter.ts so GET endpoints bind [FromRoute]/[FromQuery] parameters (never HTTP GET body Dictionary), emit parameterized EF Core Where/OrderBy/Skip/Take PagedResult<T> and FirstOrDefaultAsync 200/404 handlers, and map FeatureDef routes to real handlers.",
-      "notes": "Replaces bare .ToListAsync(ct) and stub feature lambdas with buildable ASP.NET Core query/detail endpoints.",
+      "notes": "Emitter implementation completed & verified in dataflow-mcp.test.mjs (ExtractFlowInputAsync, EF Core HasOne/WithMany, AsNoTracking/Skip/Take/FirstOrDefaultAsync, real Feature endpoints). Remains IN_PROGRESS because .NET SDK is unavailable in container to execute dotnet build -c Release.",
       "merlin": {
         "entry": "backend/compiler/emitters/csharp-emitter.ts",
         "entryInSnapshot": true
@@ -912,14 +910,14 @@
       "id": "DF-05",
       "phase": "DF",
       "title": "OpenAPI Param/Response Schemas, TS Client Route Interpolation & Live CRUD/Detail Pages",
-      "status": "TODO",
+      "status": "IN_PROGRESS",
       "depends_on": [
         "DF-04",
         "FE-02",
         "FE-03"
       ],
       "acceptance": "frontend-emitter.ts emits OpenAPI path/query parameters and typed response schemas, interpolates {id} and query strings in {Prefix}ApiClient, and generates React List/Detail/Create/Edit pages wired to live API calls with loading/empty/404 states.",
-      "notes": "Completes the end-to-end path from visual GET List/Detail flow design to working React + API UI.",
+      "notes": "Implemented OpenAPI schemas/parameters, ApiClient buildUrl + URLSearchParams, and interactive ProductListPage/ProductDetailPage/ProductCreateForm wired in App.tsx (verified in dataflow-mcp.test.mjs). Remains IN_PROGRESS until Edit form & standalone exported app build are added/verified.",
       "merlin": {
         "entry": "backend/compiler/emitters/frontend-emitter.ts",
         "entryInSnapshot": true

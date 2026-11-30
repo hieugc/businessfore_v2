@@ -1,6 +1,7 @@
 #!/usr/bin/env tsx
 import fs from 'node:fs';
 import path from 'node:path';
+import readline from 'node:readline';
 import {
   analyzeExecutionGraph,
   checkConformance,
@@ -12,6 +13,14 @@ import {
   validateManifest,
 } from './compiler.ts';
 import type { ArchitectureProfile, BusinessManifest, FixtureFile, ProjectSettings } from './compiler.ts';
+import { DEFAULT_WORKSPACE_ID, type Role } from './backend/control-api/domain/models.ts';
+import { SqliteWorkspaceStore } from './backend/control-api/infrastructure/sqlite-store.ts';
+import {
+  handleMcpJsonRpc,
+  MCP_PROTOCOL_VERSION,
+  MCP_SERVER_INFO,
+  MCP_TOOLS,
+} from './backend/mcp/mcp-service.ts';
 
 const root = import.meta.dirname || process.cwd();
 const projectsDir = path.join(root, 'business', 'projects');
@@ -60,7 +69,48 @@ function loadFixture(slug: string): FixtureFile | null {
   return JSON.parse(fs.readFileSync(filePath, 'utf8')) as FixtureFile;
 }
 
-function main() {
+async function runMcpStdioServer() {
+  const dbPath =
+    process.env.BUSINESSFORGE_DB_PATH?.trim() ||
+    (process.env.BUSINESSFORGE_TEST_MODE === '1'
+      ? ':memory:'
+      : path.join(root, '.businessforge', 'studio.db'));
+  const roleFlagIdx = process.argv.indexOf('--role');
+  const rawRole =
+    (roleFlagIdx >= 0 ? process.argv[roleFlagIdx + 1] : undefined) ||
+    process.env.BUSINESSFORGE_MCP_ROLE ||
+    'Editor';
+  const role: Role = rawRole === 'Viewer' ? 'Viewer' : 'Editor';
+
+  const store = new SqliteWorkspaceStore(dbPath);
+  await store.seedBootstrapData(root);
+
+  const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+  for await (const rawLine of rl) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    let payload: unknown;
+    try {
+      payload = JSON.parse(line);
+    } catch {
+      process.stdout.write(
+        `${JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error: invalid JSON.' } })}\n`
+      );
+      continue;
+    }
+    const response = handleMcpJsonRpc(payload, {
+      store,
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      userName: 'mcp-stdio',
+      role,
+    });
+    if (response !== null) {
+      process.stdout.write(`${JSON.stringify(response)}\n`);
+    }
+  }
+}
+
+async function main() {
   const [, , command, arg1, arg2] = process.argv;
   if (!command || command === '--help' || command === '-h') {
     console.log(
@@ -77,7 +127,7 @@ function main() {
         '  codegen <slug> [outDir]       Emit generated SQL, C#, OpenAPI, TypeScript, Refine, Tests',
         '  diff <fromSlug> <toSlug>      Diff two project manifests & check SQL migration safety',
         '  test [slug]                   Run rule/workflow acceptance suite (all projects if omitted)',
-        '  mcp                           Print MCP tool manifest JSON',
+        '  mcp [--stdio]                 Print MCP tool manifest JSON or start stdio JSON-RPC 2.0 server',
       ].join('\n')
     );
     return;
@@ -172,19 +222,19 @@ function main() {
       return;
     }
     case 'mcp': {
+      if (process.argv.includes('--stdio')) {
+        await runMcpStdioServer();
+        return;
+      }
       console.log(
         JSON.stringify(
           {
-            server: 'businessforge-local-mcp',
-            version: '1.0.0',
-            tools: [
-              { name: 'businessforge.validate_manifest', description: 'Validate BusinessManifest schema and cross-references' },
-              { name: 'businessforge.compile_ir', description: 'Compile manifest to deterministic Business IR' },
-              { name: 'businessforge.diff_revisions', description: 'Compute typed revision diff and SQL migration safety report' },
-              { name: 'businessforge.emit_codegen', description: 'Generate SQL, C# CleanArchitecture, OpenAPI, TypeScript, Refine, and Tests' },
-              { name: 'businessforge.run_acceptance_tests', description: 'Simulate validation rules and workflow transitions' },
-              { name: 'businessforge.publish_main_ff', description: 'Verify fast-forward push readiness and quality gates' },
-            ],
+            server: MCP_SERVER_INFO.name,
+            version: MCP_SERVER_INFO.version,
+            protocolVersion: MCP_PROTOCOL_VERSION,
+            stdioCommand: 'npm run mcp',
+            httpEndpoint: '/api/mcp',
+            tools: MCP_TOOLS,
           },
           null,
           2
@@ -197,4 +247,7 @@ function main() {
   }
 }
 
-main();
+void main().catch((err) => {
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exitCode = 1;
+});

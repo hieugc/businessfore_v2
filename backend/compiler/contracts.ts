@@ -155,10 +155,20 @@ export type FlowOperatorKind =
   | 'tryCatch'
   | 'end';
 
+export interface FlowPortField {
+  name: string;
+  type: string;
+  required?: boolean;
+  description?: string;
+  source?: string;
+}
+
 export interface FlowNodeConfig {
   triggerMethod?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   triggerPath?: string;
   entityId?: string;
+  routeParams?: FlowPortField[];
+  queryParams?: FlowPortField[];
   varName?: string;
   varType?: string;
   expression?: string;
@@ -179,6 +189,12 @@ export interface FlowNodeConfig {
   retryCount?: number;
   transformMapping?: Record<string, string>;
   executionKind?: 'save' | 'query' | 'call-feature' | 'external-api' | 'background' | 'compute';
+  queryMode?: 'list' | 'detail' | 'count';
+  queryFilter?: string;
+  querySort?: string;
+  queryPage?: string;
+  queryPageSize?: string;
+  includeNavigation?: boolean;
   target?: string;
   assignResultTo?: string;
   ruleId?: string;
@@ -195,6 +211,8 @@ export interface FlowNodeDef {
   x: number;
   y: number;
   config?: FlowNodeConfig;
+  inputSchema?: FlowPortField[];
+  outputSchema?: FlowPortField[];
 }
 
 export interface FlowEdgeDef {
@@ -270,6 +288,8 @@ export interface OperatorMetadata {
   elsaActivityType: string;
   csharpPattern: string;
   defaultConfig: FlowNodeConfig;
+  defaultInputSchema?: FlowPortField[];
+  defaultOutputSchema?: FlowPortField[];
 }
 
 export interface FixtureRecord {

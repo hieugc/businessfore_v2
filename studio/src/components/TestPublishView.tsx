@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  callMcpJsonRpc,
   exportProjectZip,
   getCodegenBundle,
   getProjectDiff,
@@ -14,6 +15,7 @@ import {
 import type {
   DiffResponse,
   ManifestBundle,
+  McpToolsResponse,
   ProjectRevision,
   PublicationPreview,
   Session,
@@ -41,7 +43,11 @@ export function TestPublishView({ session, bundle, onRefreshBundle }: TestPublis
   const [nunitCode, setNunitCode] = useState('');
   const [integrationCode, setIntegrationCode] = useState('');
   const [playwrightCode, setPlaywrightCode] = useState('');
-  const [mcpTools, setMcpTools] = useState<Array<{ name: string; description: string }>>([]);
+  const [mcpMeta, setMcpMeta] = useState<McpToolsResponse | null>(null);
+  const [selectedMcpTool, setSelectedMcpTool] = useState('businessforge.validate_manifest');
+  const [mcpArgsText, setMcpArgsText] = useState('{}');
+  const [mcpResult, setMcpResult] = useState('');
+  const [mcpBusy, setMcpBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [exportingZip, setExportingZip] = useState(false);
   const [error, setError] = useState('');
@@ -85,7 +91,8 @@ export function TestPublishView({ session, bundle, onRefreshBundle }: TestPublis
           setNunitCode(cg.artifacts.nunitTests);
           setIntegrationCode(cg.artifacts.integrationTests);
           setPlaywrightCode(cg.artifacts.playwrightTests);
-          setMcpTools(mcp.tools);
+          setMcpMeta(mcp);
+          setMcpArgsText(JSON.stringify({ projectId: bundle.project.id }, null, 2));
         }
       })
       .catch((err) => {
@@ -611,23 +618,131 @@ export function TestPublishView({ session, bundle, onRefreshBundle }: TestPublis
             </section>
 
             <section className="surface">
-              <h2 style={{ margin: '0 0 10px', fontSize: 16 }}>MCP Tool Registry (Local & Studio Adapter)</h2>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Tool Name</th>
-                    <th>Description</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {mcpTools.map((t) => (
-                    <tr key={t.name}>
-                      <td className="mono">{t.name}</td>
-                      <td>{t.description}</td>
-                    </tr>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 8, flexWrap: 'wrap' }}>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: 16 }}>
+                    MCP Server & Tool Console ({mcpMeta?.protocolVersion ?? '2024-11-05'})
+                  </h2>
+                  <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
+                    HTTP JSON-RPC: <span className="mono">{mcpMeta?.endpoint ?? '/api/mcp'}</span> · Stdio:{' '}
+                    <span className="mono">{mcpMeta?.stdioCommand ?? 'npm run mcp'}</span>
+                  </p>
+                </div>
+                <span className="badge">{mcpMeta?.tools.length ?? 0} tools · {mcpMeta?.resources?.length ?? 0} resources</span>
+              </div>
+
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                <select
+                  aria-label="MCP Tool"
+                  value={selectedMcpTool}
+                  onChange={(e) => {
+                    const nextTool = e.target.value;
+                    setSelectedMcpTool(nextTool);
+                    const firstFlowId = bundle.manifest.flows?.[0]?.id ?? '';
+                    const defaults: Record<string, Record<string, unknown>> = {
+                      'businessforge.list_projects': {},
+                      'businessforge.draft_flow': { projectId: bundle.project.id, prompt: 'lấy danh sách sản phẩm | xem chi tiết', persist: false },
+                      'businessforge.simulate_flow': { projectId: bundle.project.id, flowId: firstFlowId, input: { page: 1, pageSize: 5 } },
+                      'businessforge.emit_codegen': { projectId: bundle.project.id, artifactKey: 'openApiJson' },
+                      'businessforge.package_preview': { projectId: bundle.project.id, includeContents: false },
+                    };
+                    setMcpArgsText(JSON.stringify(defaults[nextTool] ?? { projectId: bundle.project.id }, null, 2));
+                  }}
+                  style={{ flex: 1, minWidth: 220 }}
+                >
+                  {(mcpMeta?.tools ?? []).map((t) => (
+                    <option key={t.name} value={t.name}>
+                      {t.name} ({t.requiredRole ?? 'Viewer'})
+                    </option>
                   ))}
-                </tbody>
-              </table>
+                </select>
+                <button
+                  type="button"
+                  disabled={mcpBusy}
+                  onClick={async () => {
+                    setMcpBusy(true);
+                    setError('');
+                    try {
+                      const parsedArgs = JSON.parse(mcpArgsText || '{}') as Record<string, unknown>;
+                      const rpcRes = await callMcpJsonRpc(session.token, 'tools/call', {
+                        name: selectedMcpTool,
+                        arguments: parsedArgs,
+                      });
+                      setMcpResult(JSON.stringify(rpcRes, null, 2));
+                      if (selectedMcpTool === 'businessforge.draft_flow' && parsedArgs.persist) {
+                        onRefreshBundle();
+                      }
+                      if (selectedMcpTool === 'businessforge.save_manifest') {
+                        onRefreshBundle();
+                      }
+                    } catch (err) {
+                      setMcpResult(err instanceof Error ? err.message : String(err));
+                    } finally {
+                      setMcpBusy(false);
+                    }
+                  }}
+                >
+                  {mcpBusy ? 'Calling...' : 'Execute MCP Tool'}
+                </button>
+              </div>
+
+              <div style={{ marginBottom: 10 }}>
+                <label style={{ display: 'block', fontSize: 12, color: 'var(--text-muted)', marginBottom: 4 }}>
+                  {mcpMeta?.tools.find((t) => t.name === selectedMcpTool)?.description ?? 'Arguments (JSON)'}
+                </label>
+                <textarea
+                  aria-label="MCP Arguments JSON"
+                  rows={4}
+                  className="mono"
+                  style={{ width: '100%', fontSize: 12 }}
+                  value={mcpArgsText}
+                  onChange={(e) => setMcpArgsText(e.target.value)}
+                />
+              </div>
+
+              {mcpResult && (
+                <pre className="code-block" style={{ maxHeight: 220, marginBottom: 10 }}>
+                  {mcpResult}
+                </pre>
+              )}
+
+              <details>
+                <summary style={{ cursor: 'pointer', fontSize: 12, color: 'var(--text-muted)' }}>
+                  MCP Client Config (.mcp.json) & Tool Registry ({mcpMeta?.tools.length ?? 0})
+                </summary>
+                <pre className="code-block" style={{ marginTop: 8, fontSize: 11 }}>
+                  {JSON.stringify(
+                    {
+                      mcpServers: {
+                        businessforge: {
+                          command: 'npm',
+                          args: ['run', 'mcp'],
+                        },
+                      },
+                    },
+                    null,
+                    2
+                  )}
+                </pre>
+                <table style={{ marginTop: 8 }}>
+                  <thead>
+                    <tr>
+                      <th>Tool Name</th>
+                      <th>Role</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(mcpMeta?.tools ?? []).map((t) => (
+                      <tr key={t.name}>
+                        <td className="mono">{t.name}</td>
+                        <td>{t.requiredRole ?? 'Viewer'}</td>
+                        <td>{t.description}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </details>
             </section>
           </div>
         </>
