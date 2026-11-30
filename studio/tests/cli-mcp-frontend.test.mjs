@@ -136,6 +136,7 @@ test('C-01: CLI projects import analyzes source repo without mutating source byt
 test('C-05: MCP create_job enforces idempotencyKey replay/conflict, get_job, describe_project, and RBAC', async () => {
   const app = await createControlApiApp({ attachVite: false, dbPath: ':memory:' });
   const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
 
   try {
@@ -241,7 +242,9 @@ test('C-05: MCP create_job enforces idempotencyKey replay/conflict, get_job, des
     assert.equal(getJobRpc.result.structuredContent.id, createdJobId);
     assert.ok(getJobRpc.result.structuredContent.artifactRefs.length > 0);
   } finally {
+    server.closeAllConnections?.();
     await new Promise((resolve) => server.close(resolve));
+    app.store?.close();
   }
 });
 

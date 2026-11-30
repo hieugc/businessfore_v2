@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   artifactDownload,
   exportJobZip,
@@ -21,6 +21,7 @@ interface CodegenDatabaseViewProps {
   bundle: ManifestBundle | null;
   onSignOut: () => void;
   initialTab?: string;
+  initialLine?: number;
 }
 
 type CodeTab =
@@ -42,9 +43,11 @@ type CodeTab =
   | 'plan'
   | 'jobs';
 
-export function CodegenDatabaseView({ session, bundle, onSignOut, initialTab }: CodegenDatabaseViewProps) {
+export function CodegenDatabaseView({ session, bundle, onSignOut, initialTab, initialLine }: CodegenDatabaseViewProps) {
   const canEdit = ['admin', 'editor'].includes(session.role.toLowerCase());
   const [tab, setTab] = useState<CodeTab>((initialTab as CodeTab) || 'sql');
+  const [highlightLine, setHighlightLine] = useState<number | undefined>(initialLine);
+  const highlightRef = useRef<HTMLDivElement | null>(null);
   const [codegen, setCodegen] = useState<CodegenBundle | null>(null);
   const [jobs, setJobs] = useState<GenerationJob[]>([]);
   const [loading, setLoading] = useState(false);
@@ -55,7 +58,14 @@ export function CodegenDatabaseView({ session, bundle, onSignOut, initialTab }: 
 
   useEffect(() => {
     if (initialTab) setTab(initialTab as CodeTab);
-  }, [initialTab]);
+    setHighlightLine(initialLine);
+  }, [initialTab, initialLine]);
+
+  useEffect(() => {
+    if (highlightLine && highlightRef.current) {
+      highlightRef.current.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }, [highlightLine, tab, codegen]);
 
   useEffect(() => {
     if (!bundle) return;
@@ -377,10 +387,33 @@ export function CodegenDatabaseView({ session, bundle, onSignOut, initialTab }: 
             <span className="meta-line" style={{ marginTop: 0 }}>
               <span className="mono">{bundle.project.id}</span>
               <span aria-hidden="true">·</span>
-              <span>Read-only generated output</span>
+              <span>{highlightLine ? `Highlighted Line ${highlightLine}` : 'Read-only generated output'}</span>
             </span>
           </div>
-          <pre className="code-block">{activeSource}</pre>
+          <div className="code-block" style={{ padding: 0, overflow: 'auto', maxHeight: 540 }}>
+            {activeSource.split('\n').map((lineText, idx) => {
+              const lineNum = idx + 1;
+              const isHighlighted = highlightLine === lineNum;
+              return (
+                <div
+                  key={lineNum}
+                  ref={isHighlighted ? highlightRef : undefined}
+                  data-line={lineNum}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '52px 1fr',
+                    padding: '1px 12px',
+                    background: isHighlighted ? 'rgba(29, 78, 216, 0.28)' : 'transparent',
+                    borderLeft: isHighlighted ? '3px solid #60a5fa' : '3px solid transparent',
+                    whiteSpace: 'pre',
+                  }}
+                >
+                  <span style={{ color: '#64748b', userSelect: 'none' }}>{lineNum}</span>
+                  <span>{lineText || ' '}</span>
+                </div>
+              );
+            })}
+          </div>
         </section>
       )}
     </div>

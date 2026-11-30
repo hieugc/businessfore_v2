@@ -1,5 +1,6 @@
 import { toPascal, toSnake } from '../../shared/hash.ts';
 import type { BusinessManifest } from '../contracts.ts';
+import { indexTypeScriptSources, mapResourcesToSymbols } from '../ts-indexer.ts';
 
 function findLine(text: string, needle: string): number {
   const lines = text.split('\n');
@@ -15,11 +16,27 @@ export interface GeneratedTextContext {
   csharpCustomExtensions: string;
   typescriptModels: string;
   typescriptClient: string;
+  typescriptResources?: string;
   reactPages: string;
+  runnableFrontendFiles?: Record<string, string>;
+  revisionSha?: string;
 }
 
 export function emitTestAndTraceArtifacts(manifest: BusinessManifest, texts: GeneratedTextContext) {
   const prefix = toPascal(manifest.project);
+  const slug = manifest.project;
+  const revisionSha = texts.revisionSha || 'working-tree';
+
+  const virtualTsFiles: Record<string, string> = {
+    [`frontend/src/generated/${slug}.generated.ts`]: texts.typescriptModels,
+    [`frontend/src/generated/${slug}.client.ts`]: texts.typescriptClient,
+    [`frontend/src/generated/${slug}.pages.tsx`]: texts.reactPages,
+    ...(texts.typescriptResources ? { [`frontend/src/generated/${slug}.resources.ts`]: texts.typescriptResources } : {}),
+    ...(texts.runnableFrontendFiles ?? {}),
+  };
+  const tsIndex = indexTypeScriptSources(virtualTsFiles, revisionSha);
+  const resourceMaps = mapResourcesToSymbols(manifest, tsIndex, revisionSha);
+  const resourceMapByKey = new Map(resourceMaps.map((m) => [`${m.kind}:${m.resourceId}`, m]));
 
   // NUnit Acceptance Tests
   const nunitLines: string[] = [
@@ -112,26 +129,53 @@ export function emitTestAndTraceArtifacts(manifest: BusinessManifest, texts: Gen
   ];
 
   const symbolIndex = [
-    ...manifest.entities.map((e) => ({
-      symbolKind: 'entity' as const,
-      id: e.name,
-      targets: [
-        { artifact: 'csharp-models', file: `backend/src/App.Domain/${manifest.project}.g.cs`, line: findLine(texts.csharpModels, `class ${e.name}`) },
-        { artifact: 'csharp-db', file: `backend/src/App.Infrastructure/${manifest.project}DbContext.g.cs`, line: findLine(texts.csharpDbContext, `Entity<${e.name}>`) },
-        { artifact: 'sql', file: `database/${manifest.project}.schema.sql`, line: findLine(texts.sqlDdl, `CREATE TABLE "${toSnake(e.name)}"`) },
-        { artifact: 'ts-models', file: `frontend/src/generated/${manifest.project}.generated.ts`, line: findLine(texts.typescriptModels, `interface ${prefix}${e.name}`) },
-        { artifact: 'react-pages', file: `frontend/src/generated/${manifest.project}.pages.tsx`, line: findLine(texts.reactPages, `function ${e.name}ListPage`) },
-      ],
-    })),
-    ...(manifest.features ?? []).map((f) => ({
-      symbolKind: 'feature' as const,
-      id: f.id,
-      targets: [
-        { artifact: 'csharp-api', file: `backend/src/App.Web/${manifest.project}Endpoints.g.cs`, line: findLine(texts.csharpEndpoints, f.id) },
-        { artifact: 'csharp-extensions', file: `backend/src/App.Application/${manifest.project}CustomExtensions.cs`, line: findLine(texts.csharpCustomExtensions, `I${toPascal(f.name)}CustomHandler`) },
-        { artifact: 'ts-client', file: `frontend/src/generated/${manifest.project}.client.ts`, line: findLine(texts.typescriptClient, f.name.charAt(0).toLowerCase() + f.name.slice(1)) },
-      ],
-    })),
+    ...manifest.entities.map((e) => {
+      const astRefs = resourceMapByKey.get(`entity:${toSnake(e.name)}`)?.refs ?? [];
+      const tsModelRef = astRefs.find((r) => r.artifact === 'ts-models');
+      const reactPageRef = astRefs.find((r) => r.artifact === 'react-pages' && r.symbolId.endsWith(`#${e.name}ListPage`));
+      return {
+        symbolKind: 'entity' as const,
+        id: e.name,
+        targets: [
+          { artifact: 'csharp-models', file: `backend/src/App.Domain/${slug}.g.cs`, line: findLine(texts.csharpModels, `class ${e.name}`), sha: revisionSha },
+          { artifact: 'csharp-db', file: `backend/src/App.Infrastructure/${slug}DbContext.g.cs`, line: findLine(texts.csharpDbContext, `Entity<${e.name}>`), sha: revisionSha },
+          { artifact: 'sql', file: `database/${slug}.schema.sql`, line: findLine(texts.sqlDdl, `CREATE TABLE "${toSnake(e.name)}"`), sha: revisionSha },
+          {
+            artifact: 'ts-models',
+            file: tsModelRef?.file ?? `frontend/src/generated/${slug}.generated.ts`,
+            line: tsModelRef?.span.startLine ?? findLine(texts.typescriptModels, `interface ${prefix}${e.name}`),
+            span: tsModelRef?.span,
+            sha: revisionSha,
+          },
+          {
+            artifact: 'react-pages',
+            file: reactPageRef?.file ?? `frontend/src/generated/${slug}.pages.tsx`,
+            line: reactPageRef?.span.startLine ?? findLine(texts.reactPages, `function ${e.name}ListPage`),
+            span: reactPageRef?.span,
+            sha: revisionSha,
+          },
+        ],
+      };
+    }),
+    ...(manifest.features ?? []).map((f) => {
+      const astRefs = resourceMapByKey.get(`feature:${f.id}`)?.refs ?? [];
+      const clientRef = astRefs.find((r) => r.artifact === 'ts-client');
+      return {
+        symbolKind: 'feature' as const,
+        id: f.id,
+        targets: [
+          { artifact: 'csharp-api', file: `backend/src/App.Web/${slug}Endpoints.g.cs`, line: findLine(texts.csharpEndpoints, f.id), sha: revisionSha },
+          { artifact: 'csharp-extensions', file: `backend/src/App.Application/${slug}CustomExtensions.cs`, line: findLine(texts.csharpCustomExtensions, `I${toPascal(f.name)}CustomHandler`), sha: revisionSha },
+          {
+            artifact: 'ts-client',
+            file: clientRef?.file ?? `frontend/src/generated/${slug}.client.ts`,
+            line: clientRef?.span.startLine ?? findLine(texts.typescriptClient, f.name.charAt(0).toLowerCase() + f.name.slice(1)),
+            span: clientRef?.span,
+            sha: revisionSha,
+          },
+        ],
+      };
+    }),
   ];
 
   // Mermaid Sequence Diagrams per Feature + Flowcharts per BusinessFlow (V-04)
@@ -183,6 +227,8 @@ export function emitTestAndTraceArtifacts(manifest: BusinessManifest, texts: Gen
     playwrightTests: playwrightLines.join('\n'),
     integrationTests: integrationLines.join('\n'),
     symbolIndex,
+    tsIndex,
+    resourceMaps,
     sequenceDiagrams,
   };
 }

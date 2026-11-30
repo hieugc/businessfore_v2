@@ -100,6 +100,7 @@ function SignIn({ onLogin }: { onLogin: (session: Session) => void }) {
 function StudioWorkspace({ session, onSignOut }: { session: Session; onSignOut: () => void }) {
   const [section, setSection] = useState<SectionId>('overview');
   const [codegenTab, setCodegenTab] = useState<string | undefined>(undefined);
+  const [codegenLine, setCodegenLine] = useState<number | undefined>(undefined);
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState('');
   const [bundle, setBundle] = useState<ManifestBundle | null>(null);
@@ -257,6 +258,7 @@ function StudioWorkspace({ session, onSignOut }: { session: Session; onSignOut: 
               }}
               onJumpToCodegen={(tab) => {
                 setCodegenTab(tab);
+                setCodegenLine(undefined);
                 setSection('codegen');
               }}
             />
@@ -265,8 +267,9 @@ function StudioWorkspace({ session, onSignOut }: { session: Session; onSignOut: 
             <VisualizationView
               session={session}
               bundle={bundle}
-              onJumpToCodegen={(tab) => {
+              onJumpToCodegen={(tab, line) => {
                 setCodegenTab(tab);
+                setCodegenLine(line);
                 setSection('codegen');
               }}
             />
@@ -276,6 +279,7 @@ function StudioWorkspace({ session, onSignOut }: { session: Session; onSignOut: 
               session={session}
               bundle={bundle}
               initialTab={codegenTab}
+              initialLine={codegenLine}
               onSignOut={onSignOut}
             />
           )}

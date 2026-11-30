@@ -10,6 +10,7 @@ import {
   compileGenerationPlan,
   emitCodeBundle,
   exportStandaloneAppZip,
+  getImpact,
   OPERATOR_REGISTRY,
   sha256Hex,
   validateManifest,
@@ -167,11 +168,97 @@ export function createCodegenRouter(store: SqliteWorkspaceStore, auth: AuthServi
     }
     const profile = store.profilesById.get(project.profileId) ?? DEFAULT_PROFILE;
     const fixtures = store.fixturesByProject.get(project.id) ?? null;
-    const bundle = emitCodeBundle(project.manifest, project.settings, profile, fixtures);
+    const bundle = emitCodeBundle(project.manifest, project.settings, profile, fixtures, project.manifestSha256);
     res.json({
       project: toProjectSummary(project),
       profile,
       ...bundle,
+    });
+  });
+
+  router.get('/api/projects/:projectId/impact', auth.requireAuth('Viewer'), (req: AuthenticatedRequest, res) => {
+    const projectId = assertSlug(req.params.projectId);
+    const project = store.getProject(req.auth!.workspaceId, projectId);
+    if (!project) {
+      res.status(404).end();
+      return;
+    }
+    const nodeId = String(req.query.nodeId ?? '').trim();
+    if (!nodeId) {
+      throw new AppError(400, 'Query parameter nodeId is required.');
+    }
+    const maxDepthRaw = Number(req.query.maxDepth ?? 6);
+    const maxDepth = Number.isFinite(maxDepthRaw) ? Math.min(20, Math.max(1, Math.trunc(maxDepthRaw))) : 6;
+    const profile = store.profilesById.get(project.profileId) ?? DEFAULT_PROFILE;
+    const fixtures = store.fixturesByProject.get(project.id) ?? null;
+    const bundle = emitCodeBundle(project.manifest, project.settings, profile, fixtures, project.manifestSha256);
+    const impact = getImpact(bundle.impactGraph, nodeId, project.manifestSha256, maxDepth);
+    res.json(impact);
+  });
+
+  router.get('/api/projects/:projectId/source-at', auth.requireAuth('Viewer'), (req: AuthenticatedRequest, res) => {
+    const projectId = assertSlug(req.params.projectId);
+    const project = store.getProject(req.auth!.workspaceId, projectId);
+    if (!project) {
+      res.status(404).end();
+      return;
+    }
+    const file = String(req.query.file ?? '').trim();
+    if (!file || file.startsWith('/') || file.includes('..') || file.includes('\\') || file.includes('\0')) {
+      throw new AppError(400, 'A safe relative file path is required.');
+    }
+    const requestedSha = String(req.query.sha ?? '').trim();
+    const profile = store.profilesById.get(project.profileId) ?? DEFAULT_PROFILE;
+    const fixtures = store.fixturesByProject.get(project.id) ?? null;
+
+    let targetManifest = project.manifest;
+    let resolvedSha = project.manifestSha256;
+    let revisionNumber: number | null = null;
+
+    if (requestedSha && requestedSha !== 'current' && requestedSha !== project.manifestSha256) {
+      const revisions = store.listRevisions(req.auth!.workspaceId, project.id);
+      const rev = revisions.find(
+        (r) =>
+          r.digest === requestedSha ||
+          r.digest.startsWith(requestedSha) ||
+          r.id === requestedSha
+      );
+      if (!rev) {
+        res.status(404).json({
+          available: false,
+          stale: true,
+          sha: requestedSha,
+          file,
+          reason: `Revision SHA "${requestedSha}" was not found in project history.`,
+        });
+        return;
+      }
+      targetManifest = rev.canonicalSnapshot;
+      resolvedSha = rev.digest;
+      revisionNumber = rev.revisionNumber;
+    }
+
+    const fileMap = buildStandaloneAppFiles(targetManifest, project.settings, profile, fixtures);
+    const content = fileMap[file];
+    if (content === undefined) {
+      res.json({
+        available: false,
+        stale: true,
+        sha: resolvedSha,
+        revisionNumber,
+        file,
+        reason: `File "${file}" does not exist at revision ${resolvedSha.slice(0, 12)} (renamed or added in another revision).`,
+      });
+      return;
+    }
+
+    res.json({
+      available: true,
+      stale: false,
+      sha: resolvedSha,
+      revisionNumber,
+      file,
+      content,
     });
   });
 

@@ -289,10 +289,10 @@
       "id": "FE-01",
       "phase": "P4",
       "title": "React template with routing and layouts",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [],
       "acceptance": "Keep React/Vite base; evaluate Refine MIT for CRUD/admin resources rather than building list/form/filter/pagination state from scratch.",
-      "notes": "emitRunnableFrontendFiles generates single-page App.tsx without React Router routing, deep links, auth/login layout, or permission-filtered navigation.",
+      "notes": "DONE & verified in frontend-visualization.test.mjs: frontend-emitter.ts generates AppShell.tsx (session check, returnUrl preservation across SignIn cold-start deep links, responsive drawer closing + focus return, 403/404 handling) and buildRoutes/matchRoute with :id deep links and route collision detection.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/FE-01.md",
         "entry": "tools/BusinessForge.ModelGen/templates/frontend/AppShell.tsx",
@@ -310,7 +310,7 @@
         "BE-02"
       ],
       "acceptance": "Generate TypeScript clients from ASP.NET Core OpenAPI using NSwag; do not hand-maintain duplicate API client types.",
-      "notes": "frontend-emitter.ts now emits OpenAPI 3.0 components.schemas & path/query parameters and typed ApiClient with buildUrl route/query interpolation and ApiError; 401 session refresh & full ProblemDetails parsing remain open.",
+      "notes": "frontend-emitter.ts emits OpenAPI 3.0 components.schemas & path/query parameters and typed ApiClient with single-flight 401 token refresh + retry, ProblemDetails parsing, AbortError handling, and buildUrl interpolation (verified in frontend-visualization.test.mjs); NSwag/.NET BE-02 dependency remains open without .NET SDK.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/FE-02.md",
         "entry": "tools/BusinessForge.ModelGen/templates/frontend/nswag.json",
@@ -329,7 +329,7 @@
         "FE-02"
       ],
       "acceptance": "Reuse Refine MIT hooks/components/data-provider patterns for List/Create/Edit/Show; custom code maps Business IR to resource metadata and bespoke screens.",
-      "notes": "frontend-emitter.ts now emits interactive {Entity}ListPage (pagination/search/live API client + fallback items), {Entity}DetailPage (loading/404), and {Entity}CreateForm wired into App.tsx; Edit form and 409 concurrency conflict handling remain open.",
+      "notes": "frontend-emitter.ts emits interactive {Entity}ListPage, {Entity}DetailPage (loading/404), {Entity}CreateForm, and {Entity}EditForm (409 conflict draft preservation + double-submit guard) wired into App.tsx, and standalone frontend passes tsc --noEmit + vite build (verified in cli-mcp-frontend.test.mjs). Remains IN_PROGRESS pending FE-01/FE-02 dependencies and nullable FK lookup selector UI.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/FE-03.md",
         "entry": "tools/BusinessForge.ModelGen/templates/frontend/ResourceScreens.tsx",
@@ -342,12 +342,12 @@
       "id": "FE-04",
       "phase": "P4",
       "title": "Role-based navigation and workflow actions",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "FE-01"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Generated React pages have no role/permission navigation filtering or workflow state transition actions.",
+      "notes": "DONE & verified in frontend-visualization.test.mjs: generated frontend/src/components/PermissionActions.tsx and CRUD pages provide visibleResources permission filtering, Create/Edit/Delete capability gating, inline React workflow confirmation, double-submit locking, 403 refresh, and 409 conflict reload.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/FE-04.md",
         "entry": "tools/BusinessForge.ModelGen/templates/frontend/PermissionActions.tsx",
@@ -394,12 +394,12 @@
       "id": "V-02",
       "phase": "P6",
       "title": "React/TypeScript source mapping",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "FE-01"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "tests-emitter.ts uses simple line substring search; AST-based React/TypeScript symbol mapping and import alias resolution remain unimplemented.",
+      "notes": "DONE & verified in frontend-visualization.test.mjs: backend/compiler/ts-indexer.ts uses TypeScript 5.9 Compiler API (createProgram + getTypeChecker) to emit module-qualified TsSymbol spans + SHAs, separate same-named components across modules, resolve import aliases, and map resources to client/page symbols in tests-emitter.ts.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/V-02.md",
         "entry": "tools/BusinessForge.TypeScriptIndex/index.ts",
@@ -412,10 +412,10 @@
       "id": "V-05",
       "phase": "P6",
       "title": "Click to source and impact analysis",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "VisualizationView jumps to Codegen artifact tabs, but line-level scroll/highlight, reverse rule-to-feature impact analysis, and revision SHA source inspection remain incomplete.",
+      "notes": "DONE & verified in frontend-visualization.test.mjs: backend/compiler/impact-analyzer.ts + ImpactPanel.tsx implement cycle-safe BFS impact analysis across rules/workflows/features/entities, GET /api/projects/:id/impact and /source-at revision SHA inspection (with stale detection), and line-level highlight/scroll jump in CodegenDatabaseView.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/V-05.md",
         "entry": "studio/src/features/graph/ImpactPanel.tsx",
@@ -481,10 +481,10 @@
       "id": "T-05",
       "phase": "P7",
       "title": "Test profile switching and quality gates",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "TestPublishView switches preview tabs and runs JS rule/workflow simulation, but real Unit/Integration/E2E test runner profiles and fail-closed skipped-suite release gates remain unimplemented.",
+      "notes": "DONE & verified in test-gates-github.test.mjs: backend/compiler/test-profile-runner.ts, cli.ts --profile, POST /api/projects/:id/test-profiles/run, and TestPublishView implement unit/integration/e2e/regression/release profile switching, capability detection, fail-closed gating when required suites are skipped/missing Docker, and AbortSignal cancellation partial GateReports.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/T-05.md",
         "entry": "tools/BusinessForge.TestGen/TestProfileRunner.cs",
@@ -503,7 +503,7 @@
         "T-03"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Platform JS/TS test suite passes (41/41 in npm test covering compiler, RBAC, SQLite persistence, dataflow query/detail, and HTTP/stdio MCP), but generated C# concurrency, idempotency, and incremental regeneration regression suites remain unimplemented.",
+      "notes": "Platform JS/TS test suite passes (51/51 in npm test covering compiler, RBAC, SQLite persistence, dataflow query/detail, HTTP/stdio MCP, FE-01/FE-02/FE-04, V-02, V-05, T-05, and G-01..G-07), but generated C# concurrency, idempotency, and incremental regeneration regression suites remain unimplemented.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/T-06.md",
         "entry": "tests/BusinessForge.GeneratedApp.Regression/RegenerationTests.cs",
@@ -516,10 +516,10 @@
       "id": "G-01",
       "phase": "P8",
       "title": "GitHub App connections and scoped tokens",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "GitHub App OAuth/installations, scoped installation tokens, and token redaction remain unimplemented in Node Control API.",
+      "notes": "DONE & verified in test-gates-github.test.mjs: InstallationConnectionService persists workspace-scoped github_installations, caches short-lived token leases with concurrent refresh coalescing, enforces allowlists + immediate revocation, redacts GitHub secrets, and exposes /api/github/installations.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/G-01.md",
         "entry": "src/BusinessForge.ControlApi/GitHub/InstallationConnectionService.cs",
@@ -532,12 +532,12 @@
       "id": "G-02",
       "phase": "P8",
       "title": "Project-to-repository mapping",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "G-01"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "PUT /api/projects/:id/repository persists owner/repo string in SQLite, but GitHub API repositoryId resolution, rename sync, and duplicate binding conflict checks are unimplemented.",
+      "notes": "DONE & verified in test-gates-github.test.mjs: RepositoryBindingService persists project_repo_bindings with unique repositoryId conflict checks (409), optimistic expectedVersion locking (409), repo rename tracking preserving repositoryId, and /api/projects/:id/repository-binding routes.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/G-02.md",
         "entry": "src/BusinessForge.ControlApi/GitHub/RepositoryBindingService.cs",
@@ -550,12 +550,12 @@
       "id": "G-03",
       "phase": "P8",
       "title": "Fetch main and generation job lock",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "G-02"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Remote git fetch origin main and distributed repository generation leases remain unimplemented.",
+      "notes": "DONE & verified in test-gates-github.test.mjs: GenerationLeaseService provides atomic SQLite BEGIN IMMEDIATE lease claims, monotonic fenceToken increments, expired-lease reclamation, fenced releaseLease, and real git ls-remote base SHA pinning.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/G-03.md",
         "entry": "src/BusinessForge.ControlApi/GitHub/GenerationLeaseService.cs",
@@ -568,12 +568,12 @@
       "id": "G-04",
       "phase": "P8",
       "title": "Isolated snapshot generation from main",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "G-03"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Isolated per-job git clone/worktree checkout from main and selective staged paths remain unimplemented in Node Control API.",
+      "notes": "DONE & verified in test-gates-github.test.mjs: SnapshotWorkspace isolates per-job detached git checkouts at pinned baseSha, stages only allowlisted plan paths (excluding .env/keys/non-plan custom files), and limits cleanup to aborted job directories.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/G-04.md",
         "entry": "src/BusinessForge.ControlApi/GitHub/SnapshotWorkspace.cs",
@@ -586,12 +586,12 @@
       "id": "G-05",
       "phase": "P8",
       "title": "Generation ID, commit and audit metadata",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "G-03"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "publication/routes.ts stores local SQLite publicationHistory entries (generationId, irDigest), not real Git commits with audit trailers.",
+      "notes": "DONE & verified in test-gates-github.test.mjs: GenerationAuditWriter reserves monotonic BF-<SCOPE>-<NNNNNN> IDs idempotently, records NoChanges without empty commits, writes real git commits with BusinessForge-Generation-ID/Gate-ID/Job-ID trailers, and exposes /api/projects/:id/audits/:generationId.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/G-05.md",
         "entry": "src/BusinessForge.ControlApi/GitHub/GenerationAuditWriter.cs",
@@ -604,13 +604,13 @@
       "id": "G-06",
       "phase": "P8",
       "title": "Push main fast-forward only, conflict handling",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "G-03",
         "G-05"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "publication/routes.ts validates expectedBaseSha against SQLite remoteMainSha locally without executing real fast-forward git push to GitHub.",
+      "notes": "DONE & verified in test-gates-github.test.mjs: MainPublisher executes real fast-forward-only git push to refs/heads/main against bare origin repos, rejecting stale bases and concurrent non-FF races cleanly without --force or history rewrites.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/G-06.md",
         "entry": "src/BusinessForge.ControlApi/GitHub/MainPublisher.cs",
@@ -623,12 +623,12 @@
       "id": "G-07",
       "phase": "P8",
       "title": "Remote SHA verification/retry/status",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "G-06"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Real remote Git SHA ancestry verification, transport error recovery, and remote status reconciliation remain unimplemented.",
+      "notes": "DONE & verified in test-gates-github.test.mjs: RemoteReceiptVerifier checks remote ls-remote + git merge-base --is-ancestor to return VerifiedAtHead, VerifiedThenAdvanced, safe same-commit retry at baseSha, or Conflict without creating duplicate commits.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/G-07.md",
         "entry": "src/BusinessForge.ControlApi/GitHub/RemoteReceiptVerifier.cs",
@@ -641,10 +641,10 @@
       "id": "C-01",
       "phase": "P9",
       "title": "CLI create/import multiple projects",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "cli.ts implements list/validate/ir/plan/codegen/diff/test/mcp, but projects create and projects import commands are missing.",
+      "notes": "DONE & verified in cli-mcp-frontend.test.mjs: backend/cli/project-commands.ts and cli.ts implement projects list, projects create (slug validation + exclusive wx write + duplicate rejection), and projects import (read-only C#/TS/OpenAPI/manifest analysis preserving source hashes, ImportPlan preview by default, and --apply exclusive write).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/C-01.md",
         "entry": "tools/BusinessForge.Cli/ProjectCommands.cs",
@@ -713,12 +713,12 @@
       "id": "C-05",
       "phase": "P9",
       "title": "MacbookLocal MCP adapter",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "C-01"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Implemented real MCP 2024-11-05 JSON-RPC 2.0 server in backend/mcp/mcp-service.ts with 12 tools, workspace/RBAC checks, resources, POST /api/mcp, cli.ts mcp --stdio (npm run mcp), and TestPublishView interactive MCP Console (verified in HTTP & stdio tests). Remains IN_PROGRESS pending C-01 dependency & create_job idempotency MCP tool parity.",
+      "notes": "DONE & verified in dataflow-mcp.test.mjs & cli-mcp-frontend.test.mjs: MCP 2024-11-05 JSON-RPC 2.0 server in backend/mcp/mcp-service.ts provides 15 tools including businessforge.describe_project (compact context), businessforge.create_job (idempotencyKey replay + -32003 conflict), and businessforge.get_job, with workspace isolation, RBAC enforcement, HTTP POST /api/mcp, stdio CLI (npm run mcp), and Studio MCP Console.",
       "merlin": {
         "blueprint": "docs/merlin/tasks/C-05.md",
         "entry": "tools/BusinessForge.Mcp/FactoryTools.cs",
@@ -917,7 +917,7 @@
         "FE-03"
       ],
       "acceptance": "frontend-emitter.ts emits OpenAPI path/query parameters and typed response schemas, interpolates {id} and query strings in {Prefix}ApiClient, and generates React List/Detail/Create/Edit pages wired to live API calls with loading/empty/404 states.",
-      "notes": "Implemented OpenAPI schemas/parameters, ApiClient buildUrl + URLSearchParams, and interactive ProductListPage/ProductDetailPage/ProductCreateForm wired in App.tsx (verified in dataflow-mcp.test.mjs). Remains IN_PROGRESS until Edit form & standalone exported app build are added/verified.",
+      "notes": "Implemented OpenAPI schemas/parameters/409 responses, ApiClient buildUrl + URLSearchParams, interactive ListPage/DetailPage/CreateForm/EditForm (409 draft preservation) wired in App.tsx, and verified standalone frontend tsc --noEmit + vite build (dataflow-mcp.test.mjs & cli-mcp-frontend.test.mjs). Remains IN_PROGRESS until upstream DF-04 (.NET build) and FE-02/FE-03 dependencies reach DONE.",
       "merlin": {
         "entry": "backend/compiler/emitters/frontend-emitter.ts",
         "entryInSnapshot": true

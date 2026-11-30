@@ -463,10 +463,60 @@ export type DiffResponse = {
   downSql: string;
 };
 
+export type SourceSpan = { startLine: number; startCol: number; endLine: number; endCol: number };
+
 export type SymbolIndexEntry = {
   symbolKind: 'entity' | 'feature';
   id: string;
-  targets: Array<{ artifact: string; file: string; line: number }>;
+  targets: Array<{ artifact: string; file: string; line: number; span?: SourceSpan; sha?: string }>;
+};
+
+export type TsSymbol = {
+  id: string;
+  modulePath: string;
+  exportName: string;
+  kind: string;
+  span: SourceSpan;
+  sha: string;
+};
+
+export type ImpactGraphNode = {
+  id: string;
+  kind: 'rule' | 'entity' | 'feature' | 'workflow' | 'flow' | 'relationship';
+  label: string;
+  sourceRefs: Array<{ artifact: string; file: string; line: number; span?: SourceSpan; sha: string }>;
+};
+
+export type ImpactGraph = {
+  revisionSha: string;
+  nodes: ImpactGraphNode[];
+  edges: Array<{ from: string; to: string; reason: string }>;
+};
+
+export type ImpactSet = {
+  rootId: string;
+  revisionSha: string;
+  truncated: boolean;
+  totalAffected: number;
+  items: Array<{
+    nodeId: string;
+    kind: ImpactGraphNode['kind'];
+    label: string;
+    depth: number;
+    path: string[];
+    reasons: string[];
+    sourceRefs: Array<{ artifact: string; file: string; line: number; span?: SourceSpan; sha: string }>;
+  }>;
+};
+
+export type SourceAtResponse = {
+  available: boolean;
+  stale: boolean;
+  sha: string;
+  revisionNumber?: number | null;
+  file: string;
+  content?: string;
+  reason?: string;
 };
 
 export type SequenceDiagramEntry = {
@@ -493,6 +543,8 @@ export type CodegenBundle = {
   };
   sourceTree: SourceTreeEntry[];
   symbolIndex: SymbolIndexEntry[];
+  tsIndex?: { sha: string; symbols: TsSymbol[]; edges: Array<{ from: string; to: string; kind: string }> };
+  impactGraph?: ImpactGraph;
   sequenceDiagrams: SequenceDiagramEntry[];
   artifacts: {
     sqlDdl: string;
@@ -669,6 +721,49 @@ export function runSimulation(
 
 export function getPublicationPreview(token: string, projectId: string, signal?: AbortSignal): Promise<PublicationPreview> {
   return request(`/api/projects/${encodeURIComponent(projectId)}/publication-preview`, { method: 'POST', signal, body: '{}' }, token, fetch);
+}
+
+export type TestProfileName = 'unit' | 'integration' | 'e2e' | 'regression' | 'release';
+
+export type GateReport = {
+  sha: string;
+  profile: TestProfileName;
+  decision: 'Pass' | 'Fail' | 'Cancelled';
+  readyToPublish: boolean;
+  capabilities: Record<'node' | 'tsc' | 'vite' | 'dotnet' | 'docker' | 'playwright', boolean>;
+  outcomes: Array<{
+    suiteId: string;
+    name: string;
+    required: boolean;
+    status: 'Passed' | 'Failed' | 'Skipped' | 'TimedOut' | 'Cancelled';
+    passed: number;
+    failed: number;
+    skipped: number;
+    durationMs: number;
+    reason?: string;
+  }>;
+  summary: {
+    totalSuites: number;
+    passedSuites: number;
+    failedSuites: number;
+    skippedSuites: number;
+    cancelledSuites: number;
+    requiredFailedOrSkipped: number;
+  };
+};
+
+export function runProjectTestProfile(
+  token: string,
+  projectId: string,
+  profile: TestProfileName,
+  signal?: AbortSignal
+): Promise<GateReport> {
+  return request(
+    `/api/projects/${encodeURIComponent(projectId)}/test-profiles/run`,
+    { method: 'POST', signal, body: JSON.stringify({ profile }) },
+    token,
+    fetch
+  );
 }
 
 export function publishToMain(
@@ -903,6 +998,30 @@ export function getProjectPackagePreview(
   fetcher: Fetcher = fetch
 ): Promise<PackagePreviewResponse> {
   return request(`/api/projects/${encodeURIComponent(projectId)}/package-preview`, { signal }, token, fetcher);
+}
+
+export function getProjectImpact(
+  token: string,
+  projectId: string,
+  nodeId: string,
+  maxDepth = 6,
+  signal?: AbortSignal,
+  fetcher: Fetcher = fetch
+): Promise<ImpactSet> {
+  const qs = new URLSearchParams({ nodeId, maxDepth: String(maxDepth) }).toString();
+  return request(`/api/projects/${encodeURIComponent(projectId)}/impact?${qs}`, { signal }, token, fetcher);
+}
+
+export function getSourceAtRevision(
+  token: string,
+  projectId: string,
+  file: string,
+  sha = 'current',
+  signal?: AbortSignal,
+  fetcher: Fetcher = fetch
+): Promise<SourceAtResponse> {
+  const qs = new URLSearchParams({ file, sha }).toString();
+  return request(`/api/projects/${encodeURIComponent(projectId)}/source-at?${qs}`, { signal }, token, fetcher);
 }
 
 export function triggerBlobDownload(blob: Blob, filename: string) {

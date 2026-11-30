@@ -9,17 +9,20 @@ import {
   listRevisions,
   publishToMain,
   restoreRevision,
+  runProjectTestProfile,
   runSimulation,
   triggerBlobDownload,
 } from '../session-api';
 import type {
   DiffResponse,
+  GateReport,
   ManifestBundle,
   McpToolsResponse,
   ProjectRevision,
   PublicationPreview,
   Session,
   SimulationResponse,
+  TestProfileName,
 } from '../session-api';
 
 interface TestPublishViewProps {
@@ -40,6 +43,9 @@ export function TestPublishView({ session, bundle, onRefreshBundle }: TestPublis
   const [publishMessage, setPublishMessage] = useState('');
   const [migrationApproved, setMigrationApproved] = useState(false);
   const [testProfile, setTestProfile] = useState<'nunit' | 'integration' | 'playwright'>('nunit');
+  const [runnerProfile, setRunnerProfile] = useState<TestProfileName>('unit');
+  const [gateReport, setGateReport] = useState<GateReport | null>(null);
+  const [gateBusy, setGateBusy] = useState(false);
   const [nunitCode, setNunitCode] = useState('');
   const [integrationCode, setIntegrationCode] = useState('');
   const [playwrightCode, setPlaywrightCode] = useState('');
@@ -576,6 +582,68 @@ export function TestPublishView({ session, bundle, onRefreshBundle }: TestPublis
                   </button>
                 </div>
               </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' }}>
+                <select
+                  aria-label="Test Gate Profile"
+                  value={runnerProfile}
+                  onChange={(e) => setRunnerProfile(e.target.value as TestProfileName)}
+                  style={{ width: 170 }}
+                >
+                  <option value="unit">unit (usable offline)</option>
+                  <option value="regression">regression</option>
+                  <option value="integration">integration (Docker+PG)</option>
+                  <option value="e2e">e2e (Playwright)</option>
+                  <option value="release">release (full fail-closed)</option>
+                </select>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={gateBusy}
+                  onClick={async () => {
+                    if (!bundle) return;
+                    setGateBusy(true);
+                    setError('');
+                    try {
+                      setGateReport(await runProjectTestProfile(session.token, bundle.project.id, runnerProfile));
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : String(err));
+                    } finally {
+                      setGateBusy(false);
+                    }
+                  }}
+                >
+                  {gateBusy ? 'Running Gate...' : 'Run Profile Gate'}
+                </button>
+                {gateReport && (
+                  <span className={gateReport.decision === 'Pass' ? 'status-pass' : 'status-fail'}>
+                    Decision: {gateReport.decision} ({gateReport.summary.passedSuites}/{gateReport.summary.totalSuites} suites)
+                  </span>
+                )}
+              </div>
+              {gateReport && (
+                <table style={{ marginBottom: 10 }}>
+                  <thead>
+                    <tr>
+                      <th>Suite</th>
+                      <th>Required</th>
+                      <th>Status</th>
+                      <th>Detail</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {gateReport.outcomes.map((o) => (
+                      <tr key={o.suiteId}>
+                        <td className="mono">{o.suiteId}</td>
+                        <td>{o.required ? 'Yes' : 'Optional'}</td>
+                        <td className={o.status === 'Passed' ? 'status-pass' : o.status === 'Skipped' ? 'status-warn' : 'status-fail'}>
+                          {o.status}
+                        </td>
+                        <td style={{ fontSize: 12 }}>{o.reason || `${o.passed} passed`}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
               <pre className="code-block" style={{ maxHeight: 280 }}>
                 {testProfile === 'nunit'
                   ? nunitCode

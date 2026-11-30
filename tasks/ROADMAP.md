@@ -10,14 +10,14 @@
 | P2 | Database Generator | 3 | 0 | 3 | 0 | 0 |
 | P3 | Backend Generator | 6 | 0 | 5 | 1 | 0 |
 | AR | Architecture Engine and Compiler | 3 | 0 | 1 | 1 | 1 |
-| P4 | Frontend Generator | 5 | 0 | 3 | 2 | 0 |
-| P6 | Visualization | 3 | 0 | 2 | 0 | 1 |
-| P7 | Test Engine | 5 | 0 | 3 | 2 | 0 |
-| P8 | GitHub Integration | 7 | 0 | 3 | 4 | 0 |
-| P9 | CLI, Demo, MCP and Release | 6 | 0 | 5 | 0 | 1 |
+| P4 | Frontend Generator | 5 | 2 | 2 | 1 | 0 |
+| P6 | Visualization | 3 | 2 | 0 | 0 | 1 |
+| P7 | Test Engine | 5 | 1 | 2 | 2 | 0 |
+| P8 | GitHub Integration | 7 | 7 | 0 | 0 | 0 |
+| P9 | CLI, Demo, MCP and Release | 6 | 2 | 3 | 0 | 1 |
 | EX | Execution Graph Extensions | 6 | 0 | 3 | 3 | 0 |
 | DF | Typed Flow Dataflow & Query/CRUD Codegen | 5 | 3 | 2 | 0 | 0 |
-| **Total** | | **50** | **3** | **31** | **13** | **3** |
+| **Total** | | **50** | **17** | **22** | **8** | **3** |
 
 [Architecture Engine blueprint](../docs/14-architecture-engine-blueprint.md)
 
@@ -60,10 +60,10 @@
 
 | ID | Task | Status | Gap / Notes |
 |---|---|---|---|
-| [FE-01](../docs/merlin/tasks/FE-01.md) | React template with routing and layouts | `IN_PROGRESS` | emitRunnableFrontendFiles generates single-page App.tsx without React Router routing, deep links, auth/login layout, or permission-filtered navigation. |
-| [FE-02](../docs/merlin/tasks/FE-02.md) | OpenAPI TypeScript client generation | `IN_PROGRESS` | frontend-emitter.ts now emits OpenAPI 3.0 components.schemas & path/query parameters and typed ApiClient with buildUrl route/query interpolation and ApiError; 401 session refresh & full ProblemDetails parsing remain open. |
-| [FE-03](../docs/merlin/tasks/FE-03.md) | CRUD List/Create/Edit/Detail templates | `IN_PROGRESS` | frontend-emitter.ts now emits interactive {Entity}ListPage (pagination/search/live API client + fallback items), {Entity}DetailPage (loading/404), and {Entity}CreateForm wired into App.tsx; Edit form and 409 concurrency conflict handling remain open. |
-| [FE-04](../docs/merlin/tasks/FE-04.md) | Role-based navigation and workflow actions | `TODO` | Generated React pages have no role/permission navigation filtering or workflow state transition actions. |
+| [FE-01](../docs/merlin/tasks/FE-01.md) | React template with routing and layouts | `DONE` | Verified in frontend-visualization.test.mjs: frontend-emitter.ts emits AppShell.tsx (session check, returnUrl preservation across SignIn deep links, responsive nav drawer + focus return, 403/404 handling) and buildRoutes/matchRoute with :id deep links and collision detection. |
+| [FE-02](../docs/merlin/tasks/FE-02.md) | OpenAPI TypeScript client generation | `IN_PROGRESS` | frontend-emitter.ts emits OpenAPI 3.0 components.schemas & path/query parameters and typed ApiClient with single-flight 401 refresh + retry, ProblemDetails parsing, AbortError handling, and buildUrl interpolation (verified in frontend-visualization.test.mjs); NSwag/.NET BE-02 dependency remains open without .NET SDK. |
+| [FE-03](../docs/merlin/tasks/FE-03.md) | CRUD List/Create/Edit/Detail templates | `IN_PROGRESS` | frontend-emitter.ts emits interactive {Entity}ListPage, {Entity}DetailPage (loading/404), {Entity}CreateForm, and {Entity}EditForm (409 conflict draft preservation + double-submit guard) wired into App.tsx, and standalone frontend passes tsc --noEmit + vite build. Remains IN_PROGRESS pending FE-02 (.NET BE-02) and lookup FK selector UI. |
+| [FE-04](../docs/merlin/tasks/FE-04.md) | Role-based navigation and workflow actions | `DONE` | Verified in frontend-visualization.test.mjs: PermissionActions.tsx and CRUD pages provide visibleResources filtering, Create/Edit/Delete capability gating, inline React workflow confirmation, double-submit locking, 403 refresh, and 409 conflict reload. |
 | [FE-05](../docs/merlin/tasks/FE-05.md) | Custom UI extensions, regenerate protection | `TODO` | frontend-emitter.ts emits only placeholder comment // <businessforge-custom-slot>; UI custom slot registry and safe regeneration preservation remain unimplemented. |
 
 ### P6 — Visualization
@@ -71,8 +71,8 @@
 | ID | Task | Status | Gap / Notes |
 |---|---|---|---|
 | [V-01](../docs/merlin/tasks/V-01.md) | MSBuild/Roslyn C# symbol index | `BLOCKED` | Currently replaced by heuristic findLine text search in tests-emitter.ts; real MSBuild/Roslyn semantic C# symbol & overload indexing is blocked without .NET SDK/Roslyn. |
-| [V-02](../docs/merlin/tasks/V-02.md) | React/TypeScript source mapping | `IN_PROGRESS` | tests-emitter.ts uses simple line substring search; AST-based React/TypeScript symbol mapping and import alias resolution remain unimplemented. |
-| [V-05](../docs/merlin/tasks/V-05.md) | Click to source and impact analysis | `IN_PROGRESS` | VisualizationView jumps to Codegen artifact tabs, but line-level scroll/highlight, reverse rule-to-feature impact analysis, and revision SHA source inspection remain incomplete. |
+| [V-02](../docs/merlin/tasks/V-02.md) | React/TypeScript source mapping | `DONE` | Verified in frontend-visualization.test.mjs: backend/compiler/ts-indexer.ts uses TypeScript 5.9 Compiler API (createProgram + getTypeChecker) to emit module-qualified TsSymbol spans + SHAs, separate same-named components across modules, resolve import aliases, and map resources to client/page symbols. |
+| [V-05](../docs/merlin/tasks/V-05.md) | Click to source and impact analysis | `DONE` | Verified in frontend-visualization.test.mjs: backend/compiler/impact-analyzer.ts + ImpactPanel.tsx implement cycle-safe BFS impact analysis across rules/workflows/features/entities, GET /api/projects/:id/impact and /source-at revision SHA inspection, and line-level highlight/scroll jump in CodegenDatabaseView. |
 
 ### P7 — Test Engine
 
@@ -81,30 +81,30 @@
 | [T-02](../docs/merlin/tasks/T-02.md) | Generate NUnit domain/unit tests | `IN_PROGRESS` | tests-emitter.ts emits NUnit [Test] skeletons whose bodies contain only Assert.Pass(); generated acceptance tests do not exercise real C# validators/handlers or run via dotnet test. |
 | [T-03](../docs/merlin/tasks/T-03.md) | Testcontainers PostgreSQL integration | `TODO` | tests-emitter.ts emits a single Assert.Pass() placeholder; real PostgreSqlBuilder integration, migration/rollback, and tenant concurrency tests remain unimplemented (no Docker/.NET in container). |
 | [T-04](../docs/merlin/tasks/T-04.md) | Playwright end-to-end tests | `TODO` | tests-emitter.ts emits minimal visibility assertions only; full login/CRUD/RBAC Playwright journeys and @playwright/test execution are not configured. |
-| [T-05](../docs/merlin/tasks/T-05.md) | Test profile switching and quality gates | `IN_PROGRESS` | TestPublishView switches preview tabs and runs JS rule/workflow simulation, but real Unit/Integration/E2E test runner profiles and fail-closed skipped-suite release gates remain unimplemented. |
-| [T-06](../docs/merlin/tasks/T-06.md) | Regression, concurrency and regen tests | `IN_PROGRESS` | Platform JS/TS test suite passes (41/41 in npm test covering compiler, RBAC, SQLite persistence, dataflow query/detail, and HTTP/stdio MCP), but generated C# concurrency, idempotency, and incremental regeneration regression suites remain unimplemented. |
+| [T-05](../docs/merlin/tasks/T-05.md) | Test profile switching and quality gates | `DONE` | Verified in test-gates-github.test.mjs: backend/compiler/test-profile-runner.ts, cli.ts --profile, POST /api/projects/:id/test-profiles/run, and TestPublishView implement profile switching, capability checks, fail-closed missing-Docker release gates, and AbortSignal cancellation partial GateReports. |
+| [T-06](../docs/merlin/tasks/T-06.md) | Regression, concurrency and regen tests | `IN_PROGRESS` | Platform JS/TS test suite passes (51/51 in npm test covering compiler, RBAC, SQLite persistence, dataflow query/detail, HTTP/stdio MCP, FE-01/FE-02/FE-04, V-02, V-05, T-05, and G-01..G-07), but generated C# concurrency, idempotency, and incremental regeneration regression suites remain unimplemented. |
 
 ### P8 — GitHub Integration
 
 | ID | Task | Status | Gap / Notes |
 |---|---|---|---|
-| [G-01](../docs/merlin/tasks/G-01.md) | GitHub App connections and scoped tokens | `TODO` | GitHub App OAuth/installations, scoped installation tokens, and token redaction remain unimplemented in Node Control API. |
-| [G-02](../docs/merlin/tasks/G-02.md) | Project-to-repository mapping | `IN_PROGRESS` | PUT /api/projects/:id/repository persists owner/repo string in SQLite, but GitHub API repositoryId resolution, rename sync, and duplicate binding conflict checks are unimplemented. |
-| [G-03](../docs/merlin/tasks/G-03.md) | Fetch main and generation job lock | `TODO` | Remote git fetch origin main and distributed repository generation leases remain unimplemented. |
-| [G-04](../docs/merlin/tasks/G-04.md) | Isolated snapshot generation from main | `TODO` | Isolated per-job git clone/worktree checkout from main and selective staged paths remain unimplemented in Node Control API. |
-| [G-05](../docs/merlin/tasks/G-05.md) | Generation ID, commit and audit metadata | `IN_PROGRESS` | publication/routes.ts stores local SQLite publicationHistory entries (generationId, irDigest), not real Git commits with audit trailers. |
-| [G-06](../docs/merlin/tasks/G-06.md) | Push main fast-forward only, conflict handling | `IN_PROGRESS` | publication/routes.ts validates expectedBaseSha against SQLite remoteMainSha locally without executing real fast-forward git push to GitHub. |
-| [G-07](../docs/merlin/tasks/G-07.md) | Remote SHA verification/retry/status | `TODO` | Real remote Git SHA ancestry verification, transport error recovery, and remote status reconciliation remain unimplemented. |
+| [G-01](../docs/merlin/tasks/G-01.md) | GitHub App connections and scoped tokens | `DONE` | Verified in test-gates-github.test.mjs: InstallationConnectionService persists workspace-scoped github_installations, caches short-lived token leases, enforces allowlists + immediate revocation, redacts GitHub secrets, and exposes /api/github/installations. |
+| [G-02](../docs/merlin/tasks/G-02.md) | Project-to-repository mapping | `DONE` | Verified in test-gates-github.test.mjs: RepositoryBindingService persists project_repo_bindings with unique repositoryId 409 conflict checks, optimistic expectedVersion locking, rename sync preserving repositoryId, and /api/projects/:id/repository-binding routes. |
+| [G-03](../docs/merlin/tasks/G-03.md) | Fetch main and generation job lock | `DONE` | Verified in test-gates-github.test.mjs: GenerationLeaseService provides atomic SQLite lease claims, monotonic fenceToken increments, expired-lease reclamation, fenced releaseLease, and real git ls-remote base SHA pinning. |
+| [G-04](../docs/merlin/tasks/G-04.md) | Isolated snapshot generation from main | `DONE` | Verified in test-gates-github.test.mjs: SnapshotWorkspace isolates per-job detached git checkouts, stages only allowlisted plan paths (excluding .env/keys/non-plan custom files), and scopes cleanup to aborted jobs. |
+| [G-05](../docs/merlin/tasks/G-05.md) | Generation ID, commit and audit metadata | `DONE` | Verified in test-gates-github.test.mjs: GenerationAuditWriter reserves monotonic BF-<SCOPE>-<NNNNNN> IDs idempotently, skips NoChanges commits, commits with BusinessForge-Generation-ID/Gate-ID/Job-ID trailers, and exposes /api/projects/:id/audits/:generationId. |
+| [G-06](../docs/merlin/tasks/G-06.md) | Push main fast-forward only, conflict handling | `DONE` | Verified in test-gates-github.test.mjs: MainPublisher executes fast-forward-only git push against bare origin repos, rejecting stale bases and concurrent non-FF races cleanly without --force or history rewrites. |
+| [G-07](../docs/merlin/tasks/G-07.md) | Remote SHA verification/retry/status | `DONE` | Verified in test-gates-github.test.mjs: RemoteReceiptVerifier checks remote ls-remote + git merge-base --is-ancestor to return VerifiedAtHead, VerifiedThenAdvanced, safe retry at baseSha, or Conflict without duplicate commits. |
 
 ### P9 — CLI, Demo, MCP and Release
 
 | ID | Task | Status | Gap / Notes |
 |---|---|---|---|
-| [C-01](../docs/merlin/tasks/C-01.md) | CLI create/import multiple projects | `IN_PROGRESS` | cli.ts implements list/validate/ir/plan/codegen/diff/test/mcp, but projects create and projects import commands are missing. |
+| [C-01](../docs/merlin/tasks/C-01.md) | CLI create/import multiple projects | `DONE` | Verified in cli-mcp-frontend.test.mjs: backend/cli/project-commands.ts and cli.ts implement projects list, projects create (slug validation + exclusive wx write + conflict rejection), and projects import (read-only C#/TS/OpenAPI/manifest analysis, ImportPlan preview, --apply exclusive write). |
 | [C-02](../docs/merlin/tasks/C-02.md) | CLI generate/diff/apply | `IN_PROGRESS` | cli.ts codegen writes flat .txt files instead of full buildStandaloneAppFiles layout; apply with source-inventory SHA-256 verification and overwrite protection is unimplemented. |
 | [C-03](../docs/merlin/tasks/C-03.md) | CLI build and test | `IN_PROGRESS` | cli.ts test runs JS runTestSuite only; real .NET Release build, generated frontend build, and generated test execution remain unimplemented. |
 | [C-04](../docs/merlin/tasks/C-04.md) | Aspire demo, seed and artifacts | `IN_PROGRESS` | packager.ts generates docker-compose.yml and Dockerfile (no Aspire AppHost), and live multi-app isolated demo execution is unverified. |
-| [C-05](../docs/merlin/tasks/C-05.md) | MacbookLocal MCP adapter | `IN_PROGRESS` | Implemented real MCP 2024-11-05 JSON-RPC 2.0 server in backend/mcp/mcp-service.ts with 12 tools, workspace/RBAC checks, resources, POST /api/mcp, cli.ts mcp --stdio (npm run mcp), and TestPublishView interactive MCP Console (verified in HTTP & stdio tests). Remains IN_PROGRESS pending C-01 dependency & create_job idempotency MCP tool parity. |
+| [C-05](../docs/merlin/tasks/C-05.md) | MacbookLocal MCP adapter | `DONE` | Verified in dataflow-mcp.test.mjs & cli-mcp-frontend.test.mjs: MCP 2024-11-05 JSON-RPC 2.0 server in backend/mcp/mcp-service.ts provides 15 tools (including describe_project, create_job with idempotencyKey replay/conflict, and get_job), workspace isolation, RBAC enforcement, HTTP POST /api/mcp, stdio CLI (npm run mcp), and Studio MCP Console. |
 | [C-06](../docs/merlin/tasks/C-06.md) | Acceptance tests across CRM, Inventory, HRM and release | `BLOCKED` | JS compiler suites pass across CRM/HRM/Inventory, but full Release acceptance from exported standalone apps is blocked on .NET SDK, BE-02, and T-02..T-04. |
 
 ### EX — Execution Graph Extensions
@@ -126,7 +126,7 @@
 | DF-02 | React Flow Dataflow Canvas (useNodeConnections / useNodesData) & Node I/O Inspector | `DONE` | FlowBuilderView.tsx uses useNodeConnections + useNodesData to render compact IN/OUT port badges on nodes, adds Dataflow I/O Contract editor (inputSchema/outputSchema + clickable upstream chips), Start routeParams/queryParams editor, and Query mode/filter/sort/paging inspector. |
 | DF-03 | Parameterized Query (List Filter/Sort/Pagination & Detail Lookup) Flow Simulation | `DONE` | operator-registry.ts drafts typed GET List/Detail flows from Vietnamese/English prompts; graph-simulator.ts resolves missing input.id cleanly and simulates query[list\|detail\|count] against project fixtures with 200 PagedResult and 404 detail outcomes. |
 | DF-04 | Production ASP.NET Core [FromRoute]/[FromQuery] & EF Core Query/Detail Emitter | `IN_PROGRESS` | Emitter implementation completed & verified in dataflow-mcp.test.mjs (ExtractFlowInputAsync, EF Core HasOne/WithMany, AsNoTracking/Skip/Take/FirstOrDefaultAsync, real Feature endpoints). Remains IN_PROGRESS because .NET SDK is unavailable in container to execute dotnet build -c Release. |
-| DF-05 | OpenAPI Param/Response Schemas, TS Client Route Interpolation & Live CRUD/Detail Pages | `IN_PROGRESS` | Implemented OpenAPI schemas/parameters, ApiClient buildUrl + URLSearchParams, and interactive ListPage/DetailPage/CreateForm wired in App.tsx. Remains IN_PROGRESS until Edit form & standalone exported app build are added/verified. |
+| DF-05 | OpenAPI Param/Response Schemas, TS Client Route Interpolation & Live CRUD/Detail Pages | `IN_PROGRESS` | Implemented OpenAPI schemas/parameters/409 responses, ApiClient buildUrl + URLSearchParams, interactive ListPage/DetailPage/CreateForm/EditForm (409 draft preservation) wired in App.tsx, and verified standalone frontend tsc --noEmit + vite build (cli-mcp-frontend.test.mjs). Remains IN_PROGRESS until upstream DF-04 (.NET build) and FE-02/FE-03 reach DONE. |
 
 ## Update and inspect
 

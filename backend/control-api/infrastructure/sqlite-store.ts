@@ -96,6 +96,16 @@ function hashBootstrapPassword(password: string): string {
   return `${salt}:${derived}`;
 }
 
+function verifyBootstrapPassword(password: string, storedHash: string): boolean {
+  const parts = storedHash.split(':');
+  if (parts.length !== 2) return false;
+  const [salt, expectedHex] = parts;
+  const derived = crypto.scryptSync(password, salt, 64);
+  const expected = Buffer.from(expectedHex, 'hex');
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
+
 export class SqliteWorkspaceStore {
   readonly db: DatabaseSync;
   readonly profilesById = new Map<string, ArchitectureProfile>();
@@ -189,6 +199,63 @@ export class SqliteWorkspaceStore {
         content_type TEXT NOT NULL,
         PRIMARY KEY (job_id, id),
         FOREIGN KEY (job_id) REFERENCES generation_jobs(id) ON DELETE CASCADE
+      );
+
+      CREATE TABLE IF NOT EXISTS github_installations (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        installation_id TEXT NOT NULL,
+        account_login TEXT NOT NULL,
+        allowed_repositories_json TEXT NOT NULL,
+        secret_ref TEXT NOT NULL,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE (workspace_id, installation_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS project_repo_bindings (
+        workspace_id TEXT NOT NULL,
+        project_id TEXT NOT NULL,
+        installation_id TEXT NOT NULL,
+        repository_id TEXT NOT NULL,
+        owner TEXT NOT NULL,
+        name TEXT NOT NULL,
+        repository_slug TEXT NOT NULL,
+        branch TEXT NOT NULL DEFAULT 'main',
+        version INTEGER NOT NULL DEFAULT 1,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (workspace_id, project_id),
+        UNIQUE (workspace_id, repository_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS repo_generation_leases (
+        workspace_id TEXT NOT NULL,
+        repository_id TEXT NOT NULL,
+        branch TEXT NOT NULL,
+        holder_job_id TEXT NOT NULL,
+        fence_token INTEGER NOT NULL,
+        base_sha TEXT,
+        expires_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (workspace_id, repository_id, branch)
+      );
+
+      CREATE TABLE IF NOT EXISTS generation_audits (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        project_id TEXT NOT NULL,
+        job_id TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        generation_id TEXT NOT NULL,
+        base_sha TEXT NOT NULL,
+        commit_sha TEXT,
+        diff_hash TEXT NOT NULL,
+        gate_id TEXT NOT NULL,
+        actor_id TEXT NOT NULL,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE (workspace_id, idempotency_key)
       );
     `);
   }
@@ -529,7 +596,8 @@ export class SqliteWorkspaceStore {
     const adminPassword = process.env.BOOTSTRAP_ADMIN_PASSWORD || 'ChangeMe123!';
     const normalized = adminUsername.toUpperCase();
 
-    if (!this.getUserByNormalizedName(normalized)) {
+    const existingAdmin = this.getUserByNormalizedName(normalized);
+    if (!existingAdmin) {
       this.insertUser({
         id: crypto.randomUUID(),
         userName: adminUsername,
@@ -540,6 +608,10 @@ export class SqliteWorkspaceStore {
         createdAt: new Date().toISOString(),
         isActive: true,
       });
+    } else if (process.env.BOOTSTRAP_ADMIN_PASSWORD && !verifyBootstrapPassword(adminPassword, existingAdmin.passwordHash)) {
+      this.db
+        .prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+        .run(hashBootstrapPassword(adminPassword), existingAdmin.id);
     }
 
     const manifestsDir = path.join(repoRoot, 'business', 'projects');

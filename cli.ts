@@ -7,12 +7,14 @@ import {
   checkConformance,
   compileBusinessIr,
   compileGenerationPlan,
+  detectToolchainCapabilities,
   diffManifests,
   emitCodeBundle,
   runTestSuite,
+  TestProfileRunner,
   validateManifest,
 } from './compiler.ts';
-import type { ArchitectureProfile, BusinessManifest, FixtureFile, ProjectSettings } from './compiler.ts';
+import type { ArchitectureProfile, BusinessManifest, FixtureFile, ProjectSettings, TestProfile } from './compiler.ts';
 import { DEFAULT_WORKSPACE_ID, type Role } from './backend/control-api/domain/models.ts';
 import { SqliteWorkspaceStore } from './backend/control-api/infrastructure/sqlite-store.ts';
 import {
@@ -155,7 +157,7 @@ async function main() {
         '  graph <slug>                  Analyze feature execution graph & cycles',
         '  codegen <slug> [outDir]       Emit generated SQL, C#, OpenAPI, TypeScript, Refine, Tests',
         '  diff <fromSlug> <toSlug>      Diff two project manifests & check SQL migration safety',
-        '  test [slug]                   Run rule/workflow acceptance suite (all projects if omitted)',
+        '  test [slug] [--profile P]     Run acceptance or profile gate suite (unit|integration|e2e|regression|release)',
         '  mcp [--stdio]                 Print MCP tool manifest JSON or start stdio JSON-RPC 2.0 server',
       ].join('\n')
     );
@@ -314,13 +316,35 @@ async function main() {
       return;
     }
     case 'test': {
-      const slugs = arg1
-        ? [arg1]
+      const subArgs = argv.slice(1);
+      const pos = positionalArgs(subArgs);
+      const targetSlug = pos[0];
+      const requestedProfile = readFlag(subArgs, '--profile') as TestProfile | undefined;
+      const slugs = targetSlug
+        ? [targetSlug]
         : fs
             .readdirSync(projectsDir)
             .filter((f) => f.endsWith('.json'))
             .map((f) => path.basename(f, '.json'))
             .sort();
+      if (requestedProfile) {
+        const capabilities = detectToolchainCapabilities(root);
+        const reports = await Promise.all(
+          slugs.map((slug) => {
+            const manifest = loadManifest(slug);
+            const plan = TestProfileRunner.resolve(requestedProfile, capabilities, {
+              manifest,
+              architectureProfile: profile,
+              settings: DEFAULT_SETTINGS,
+              cwd: root,
+            });
+            return TestProfileRunner.runAsync(plan);
+          })
+        );
+        console.log(JSON.stringify({ profile: requestedProfile, capabilities, reports }, null, 2));
+        if (reports.some((r) => r.decision !== 'Pass')) process.exitCode = 1;
+        return;
+      }
       const results = slugs.map((slug) => runTestSuite(loadManifest(slug)));
       console.log(JSON.stringify({ results }, null, 2));
       if (results.some((r) => !r.allPassed)) process.exitCode = 1;

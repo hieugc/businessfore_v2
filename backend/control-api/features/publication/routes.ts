@@ -5,19 +5,44 @@ import {
   checkConformance,
   compileBusinessIr,
   compileGenerationPlan,
+  detectToolchainCapabilities,
   diffManifests,
   runTestSuite,
   sha256Hex,
+  TestProfileRunner,
 } from '../../../compiler/index.ts';
 import { AppError, SLUG_PATTERN } from '../../../shared/errors.ts';
 import { DEFAULT_PROFILE } from '../../domain/models.ts';
 import type { AuthenticatedRequest } from '../../domain/models.ts';
 import type { AuthService } from '../../infrastructure/auth-service.ts';
 import type { SqliteWorkspaceStore } from '../../infrastructure/sqlite-store.ts';
+import {
+  GenerationAuditWriter,
+  InstallationConnectionService,
+  RepositoryBindingService,
+} from '../../github/github-service.ts';
 
 const publishSchema = z.object({
   expectedBaseSha: z.string().optional(),
   migrationApproved: z.boolean().optional(),
+});
+
+const testProfileSchema = z.object({
+  profile: z.enum(['unit', 'integration', 'e2e', 'regression', 'release']).default('unit'),
+});
+
+const bindInstallationSchema = z.object({
+  installationId: z.string().min(1),
+  accountLogin: z.string().min(1),
+  allowedRepositories: z.array(z.string()).default([]),
+  secretRef: z.string().min(1),
+});
+
+const bindRepoSchema = z.object({
+  installationId: z.string().min(1),
+  repositorySlug: z.string().min(3),
+  repositoryId: z.string().optional(),
+  expectedVersion: z.number().int().positive().optional(),
 });
 
 function assertSlug(raw: unknown): string {
@@ -30,6 +55,39 @@ function assertSlug(raw: unknown): string {
 
 export function createPublicationRouter(store: SqliteWorkspaceStore, auth: AuthService): Router {
   const router = Router();
+  const installations = new InstallationConnectionService(store);
+  const repoBindings = new RepositoryBindingService(store, installations);
+  const audits = new GenerationAuditWriter(store);
+
+  router.post(
+    '/api/projects/:projectId/test-profiles/run',
+    auth.requireAuth('Viewer'),
+    async (req: AuthenticatedRequest, res) => {
+      const projectId = assertSlug(req.params.projectId);
+      const project = store.getProject(req.auth!.workspaceId, projectId);
+      if (!project) {
+        res.status(404).end();
+        return;
+      }
+      const parsed = testProfileSchema.parse(req.body ?? {});
+      const profile = store.profilesById.get(project.profileId) ?? DEFAULT_PROFILE;
+      const capabilities = detectToolchainCapabilities(process.cwd());
+      const plan = TestProfileRunner.resolve(parsed.profile, capabilities, {
+        sha: project.manifestSha256.slice(0, 12),
+        manifest: project.manifest,
+        architectureProfile: profile,
+        settings: project.settings,
+      });
+
+      const controller = new AbortController();
+      res.on('close', () => {
+        if (!res.writableFinished) controller.abort();
+      });
+
+      const report = await TestProfileRunner.runAsync(plan, controller.signal);
+      res.json(report);
+    }
+  );
 
   router.post(
     '/api/projects/:projectId/publication-preview',
@@ -170,6 +228,84 @@ export function createPublicationRouter(store: SqliteWorkspaceStore, auth: AuthS
       publicationHistory: project.publicationHistory,
     });
   });
+
+  router.get('/api/github/installations', auth.requireAuth('Viewer'), (req: AuthenticatedRequest, res) => {
+    res.json(installations.listInstallations(req.auth!.workspaceId));
+  });
+
+  router.post('/api/github/installations', auth.requireAuth('Admin'), (req: AuthenticatedRequest, res) => {
+    const body = bindInstallationSchema.parse(req.body ?? {});
+    const summary = installations.bindInstallation({
+      workspaceId: req.auth!.workspaceId,
+      installationId: body.installationId,
+      accountLogin: body.accountLogin,
+      allowedRepositories: body.allowedRepositories,
+      secretRef: body.secretRef,
+    });
+    res.status(201).json(summary);
+  });
+
+  router.post(
+    '/api/github/installations/:installationId/revoke',
+    auth.requireAuth('Admin'),
+    (req: AuthenticatedRequest, res) => {
+      const summary = installations.revokeInstallation(
+        req.auth!.workspaceId,
+        String(req.params.installationId ?? '')
+      );
+      res.json(summary);
+    }
+  );
+
+  router.get(
+    '/api/projects/:projectId/repository-binding',
+    auth.requireAuth('Viewer'),
+    (req: AuthenticatedRequest, res) => {
+      const projectId = assertSlug(req.params.projectId);
+      const target = repoBindings.resolveTarget(req.auth!.workspaceId, projectId);
+      res.json(target);
+    }
+  );
+
+  router.put(
+    '/api/projects/:projectId/repository-binding',
+    auth.requireAuth('Editor'),
+    (req: AuthenticatedRequest, res) => {
+      const projectId = assertSlug(req.params.projectId);
+      const body = bindRepoSchema.parse(req.body ?? {});
+      const binding = repoBindings.bindRepository({
+        workspaceId: req.auth!.workspaceId,
+        projectId,
+        installationId: body.installationId,
+        repositorySlug: body.repositorySlug,
+        repositoryId: body.repositoryId,
+        expectedVersion: body.expectedVersion,
+      });
+      res.json(binding);
+    }
+  );
+
+  router.get(
+    '/api/projects/:projectId/audits/:generationId',
+    auth.requireAuth('Viewer'),
+    (req: AuthenticatedRequest, res) => {
+      const projectId = assertSlug(req.params.projectId);
+      const project = store.getProject(req.auth!.workspaceId, projectId);
+      if (!project) {
+        res.status(404).end();
+        return;
+      }
+      const rec = audits.getByGenerationId(
+        req.auth!.workspaceId,
+        String(req.params.generationId ?? '')
+      );
+      if (!rec || rec.projectId !== projectId) {
+        res.status(404).end();
+        return;
+      }
+      res.json(rec);
+    }
+  );
 
   return router;
 }

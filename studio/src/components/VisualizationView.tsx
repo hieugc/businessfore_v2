@@ -1,15 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { getCodegenBundle } from '../session-api';
 import type { CodegenBundle, ManifestBundle, Session } from '../session-api';
+import { ImpactPanel } from './ImpactPanel';
 
 interface VisualizationViewProps {
   session: Session;
   bundle: ManifestBundle | null;
-  onJumpToCodegen: (artifactTab?: string) => void;
+  onJumpToCodegen: (artifactTab?: string, line?: number) => void;
 }
 
 export function VisualizationView({ session, bundle, onJumpToCodegen }: VisualizationViewProps) {
   const [selectedEntity, setSelectedEntity] = useState<string | null>(null);
+  const [selectedImpactNode, setSelectedImpactNode] = useState<string | undefined>(undefined);
   const [codegen, setCodegen] = useState<CodegenBundle | null>(null);
   const [selectedFeatureId, setSelectedFeatureId] = useState<string>('');
 
@@ -137,7 +139,10 @@ export function VisualizationView({ session, bundle, onJumpToCodegen }: Visualiz
                 <g
                   key={ent.name}
                   style={{ cursor: 'pointer' }}
-                  onClick={() => setSelectedEntity(ent.name)}
+                  onClick={() => {
+                    setSelectedEntity(ent.name);
+                    setSelectedImpactNode(`entity:${ent.name}`);
+                  }}
                 >
                   <rect
                     x={pos.x}
@@ -334,7 +339,7 @@ export function VisualizationView({ session, bundle, onJumpToCodegen }: Visualiz
                               key={idx}
                               className="secondary"
                               style={{ padding: '2px 8px', fontSize: 11, marginRight: 6, marginBottom: 4 }}
-                              onClick={() => onJumpToCodegen(tgt.artifact)}
+                              onClick={() => onJumpToCodegen(tgt.artifact, tgt.line)}
                             >
                               {tgt.file}:{tgt.line}
                             </button>
@@ -402,7 +407,7 @@ export function VisualizationView({ session, bundle, onJumpToCodegen }: Visualiz
                             key={i}
                             className="secondary"
                             style={{ padding: '2px 8px', fontSize: 11 }}
-                            onClick={() => onJumpToCodegen(t.artifact)}
+                            onClick={() => onJumpToCodegen(t.artifact, t.line)}
                           >
                             {t.artifact} L{t.line}
                           </button>
@@ -415,6 +420,17 @@ export function VisualizationView({ session, bundle, onJumpToCodegen }: Visualiz
             </table>
           </section>
         </div>
+      )}
+
+      {codegen && (
+        <ImpactPanel
+          session={session}
+          projectId={bundle.project.id}
+          codegen={codegen}
+          selectedNodeId={selectedImpactNode}
+          onSelectNodeId={setSelectedImpactNode}
+          onJumpToCodegen={onJumpToCodegen}
+        />
       )}
     </div>
   );
