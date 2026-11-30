@@ -1,195 +1,140 @@
-# BusinessForge — Roadmap (74 development tasks + 9 bootstrap tasks)
+# BusinessForge — Active Roadmap (50 active tasks)
 
-> Status is controlled by python3 tasks/scripts/taskctl.py. Tasks default to TODO unless execution evidence exists.
+> **Codebase Audit Summary**: 44 legacy/bootstrap/Studio tasks verified as genuinely implemented (`F-01..F-05, F-07`, `B-01..B-08`, `D-01, D-04`, `BE-01`, `AR-01..AR-02`, `ST-01..ST-06`, `V-03..V-04`, `T-01`, `EX-02`, `BOOT-01..BOOT-09`, `AF-01..AF-06`) were removed from the active backlog. 45 partially implemented, stubbed, or `.NET/PG/GitHub`-unverified tasks remain open with honest statuses (`IN_PROGRESS` / `TODO` / `BLOCKED`), alongside 5 new `DF` tasks for typed Flow Dataflow & Query/Detail CRUD code generation.
+>
+> Status is controlled by `python3 tasks/scripts/taskctl.py`.
 
-| Phase | Focus | Tasks | DONE | IN_PROGRESS | TODO |
+| Phase | Focus | Tasks | IN_PROGRESS | TODO | BLOCKED |
 |---|---|---:|---:|---:|---:|
-| P0 | Foundation | 7 | 7 | 0 | 0 |
-| P1 | Universal Business Schema | 8 | 8 | 0 | 0 |
-| P2 | Database Generator | 5 | 5 | 0 | 0 |
-| P3 | Backend Generator | 7 | 7 | 0 | 0 |
-| AR | Architecture Engine and Compiler | 5 | 5 | 0 | 0 |
-| P4 | Frontend Generator | 5 | 5 | 0 | 0 |
-| P5 | Business Studio | 6 | 6 | 0 | 0 |
-| P6 | Visualization | 5 | 5 | 0 | 0 |
-| P7 | Test Engine | 6 | 6 | 0 | 0 |
-| P8 | GitHub Integration | 7 | 7 | 0 | 0 |
-| P9 | CLI, Demo, MCP and Release | 6 | 6 | 0 | 0 |
-| EX | Execution Graph Extensions | 7 | 7 | 0 | 0 |
-| BOOT | Bootstrap Operations | 9 | 9 | 0 | 0 |
-| AF | Application Factory & Visual Flow Export | 6 | 6 | 0 | 0 |
-| **Total** | | **89** | **89** | **0** | **0** |
+| P0 | Foundation | 1 | 1 | 0 | 0 |
+| P2 | Database Generator | 3 | 3 | 0 | 0 |
+| P3 | Backend Generator | 6 | 5 | 1 | 0 |
+| AR | Architecture Engine and Compiler | 3 | 1 | 1 | 1 |
+| P4 | Frontend Generator | 5 | 3 | 2 | 0 |
+| P6 | Visualization | 3 | 2 | 0 | 1 |
+| P7 | Test Engine | 5 | 3 | 2 | 0 |
+| P8 | GitHub Integration | 7 | 3 | 4 | 0 |
+| P9 | CLI, Demo, MCP and Release | 6 | 5 | 0 | 1 |
+| EX | Execution Graph Extensions | 6 | 3 | 3 | 0 |
+| DF | Typed Flow Dataflow & Query/CRUD Codegen | 5 | 0 | 5 | 0 |
+| **Total** | | **50** | **29** | **18** | **3** |
 
-[Architecture Engine blueprint](../docs/14-architecture-engine-blueprint.md) · [Superpowers execution plan](../docs/superpowers/README.md)
+[Architecture Engine blueprint](../docs/14-architecture-engine-blueprint.md)
 
-## Detailed task register
+## Active task register
 
 ### P0 — Foundation
 
-| ID | Task | Status | Acceptance |
+| ID | Task | Status | Gap / Notes |
 |---|---|---|---|
-| [F-01](../docs/merlin/tasks/F-01.md) | Khởi tạo solution .NET và React Studio | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [F-02](../docs/merlin/tasks/F-02.md) | Pin version template và các package | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [F-03](../docs/merlin/tasks/F-03.md) | Project registry, isolation và project settings | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [F-04](../docs/merlin/tasks/F-04.md) | Workspace auth và role permissions | DONE | Use ASP.NET Core Identity/JWT Bearer and policy-based authorization; add workspace membership, tenant/resource scope and isolation tests. Do not add ABP dependency in the default stack. |
-| [F-05](../docs/merlin/tasks/F-05.md) | Metadata DB và generation job registry | DONE | Use EF Core + Npgsql/PostgreSQL for metadata and GenerationJob persistence; migrations, transactions, uniqueness/claim concurrency tests; keep business manifests as versioned project artifacts. |
-| [F-06](../docs/merlin/tasks/F-06.md) | CI, logging, worker runtime | DONE | Use .NET BackgroundService/HostedService for worker execution, OpenTelemetry for observability and Quartz.NET only where recurring schedules are required; prove cancellation, retries, shutdown and idempotency. |
-| [F-07](../docs/merlin/tasks/F-07.md) | OSS-first architecture, repository and license decision | DONE | Committed ADR and package/license matrix; compared ABP OSS against CleanArchitecture + permissive packages; recorded reusable components, custom adapters, license exclusions and migration plan. No existing production source or dependencies removed. |
-
-### P1 — Universal Business Schema
-
-| ID | Task | Status | Acceptance |
-|---|---|---|---|
-| [B-01](../docs/merlin/tasks/B-01.md) | Parser DSL, schema validator và contract tests | DONE | Use NJsonSchema for JSON Schema parsing/validation/code generation where applicable; custom code is limited to Business Definition → normalized schema/IR adapter and semantic cross-reference validation. |
-| [B-02](../docs/merlin/tasks/B-02.md) | Entities, fields, datatypes, relationships | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [B-03](../docs/merlin/tasks/B-03.md) | Status representations: enum/constants/struct/class/lookup | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [B-04](../docs/merlin/tasks/B-04.md) | CRUD và feature input/output contracts | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [B-05](../docs/merlin/tasks/B-05.md) | Workflow/transitions/errors | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [B-06](../docs/merlin/tasks/B-06.md) | Roles/permissions/scopes | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [B-07](../docs/merlin/tasks/B-07.md) | Field/database/business validators | DONE | Use FluentValidation for field, request and asynchronous business validation; BusinessForge owns rule metadata, validator composition and generated test cases. |
-| [B-08](../docs/merlin/tasks/B-08.md) | IR, revisioning, stable IDs, typed diff | DONE | Typed canonical Business IR covers status, feature, workflow, permission and validation contracts; stable IDs, immutable revisions and typed diff are deterministic. See docs/14-architecture-engine-blueprint.md. |
+| [F-06](../docs/merlin/tasks/F-06.md) | CI, logging, worker runtime | `IN_PROGRESS` | Control API POST /generation-jobs runs synchronously in-request (status immediately Completed, attemptCount=1). Async background worker runtime, lease reclaim, cancellation, retry backoff, and OpenTelemetry tracing remain unimplemented in Node.js Control API. |
 
 ### P2 — Database Generator
 
-| ID | Task | Status | Acceptance |
+| ID | Task | Status | Gap / Notes |
 |---|---|---|---|
-| [D-01](../docs/merlin/tasks/D-01.md) | IR to EF Core entity model | DONE | Use EF Core entity configuration and Npgsql provider; custom adapter maps Business IR to EF metadata without building a custom ORM. |
-| [D-02](../docs/merlin/tasks/D-02.md) | PK/FK/index/constraints generation | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [D-03](../docs/merlin/tasks/D-03.md) | Schema diff và migrations | DONE | Use EF Core migrations/dotnet-ef; custom logic computes safe business-schema diffs, approval gates and rollback/compatibility checks. |
-| [D-04](../docs/merlin/tasks/D-04.md) | Seed data và demo fixtures | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [D-05](../docs/merlin/tasks/D-05.md) | Migration safety/dry-run approval | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
+| [D-02](../docs/merlin/tasks/D-02.md) | PK/FK/index/constraints generation | `IN_PROGRESS` | sql-emitter.ts emits PK/FK/CHECK/UNIQUE DDL, but csharp-emitter.ts DbContext.OnModelCreating omits EF Core relationship/FK Fluent API (HasOne/WithMany/OnDelete) and join tables; real PostgreSQL constraint verification is pending. |
+| [D-03](../docs/merlin/tasks/D-03.md) | Schema diff và migrations | `IN_PROGRESS` | ir-diff.ts generates review-only SQL DDL diff previews (upSql/downSql); real dotnet-ef incremental migrations, rollback validation, and design-time DbContext execution remain unimplemented. |
+| [D-05](../docs/merlin/tasks/D-05.md) | Migration safety/dry-run approval | `IN_PROGRESS` | publication/routes.ts enforces migrationApproved for Destructive diffs, but pg_dump/pg_restore backup verification, advisory-lock apply, and audit receipts are not implemented in Node Control API. |
 
 ### P3 — Backend Generator
 
-| ID | Task | Status | Acceptance |
+| ID | Task | Status | Gap / Notes |
 |---|---|---|---|
-| [BE-01](../docs/merlin/tasks/BE-01.md) | Clean Architecture project scaffolding | DONE | Reuse pinned CleanArchitecture MIT structure/template. Before generation, replace current upstream AutoMapper >=15 and MediatR >=13 dependencies (commercial/RPL path) with Mapster and direct DI handlers, or record explicit license approval. Preserve existing custom code and generated ownership boundaries. |
-| [BE-02](../docs/merlin/tasks/BE-02.md) | CRUD commands/queries/DTOs/endpoints | DONE | Generate CRUD contracts/handlers/endpoints using ASP.NET Core + EF Core + DI; no MediatR dependency required. Reuse NSwag/OpenAPI for downstream client generation. |
-| [BE-03](../docs/merlin/tasks/BE-03.md) | Business action custom API/handler extension | DONE | Use typed handler interfaces registered through Microsoft DI; only custom business orchestration and extension contracts are generated by BusinessForge. |
-| [BE-04](../docs/merlin/tasks/BE-04.md) | Business validations và domain invariants | DONE | Use FluentValidation for validators and async external checks; custom domain invariants remain explicit domain logic with independently generated tests. |
-| [BE-05](../docs/merlin/tasks/BE-05.md) | Workflow to typed C# state transitions | DONE | Use Stateless for state/trigger/guard/entry-exit behavior and graph export; custom adapter maps BusinessForge workflow definitions to typed state machine configuration. |
-| [BE-06](../docs/merlin/tasks/BE-06.md) | Authorization and resource scope policies | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [BE-07](../docs/merlin/tasks/BE-07.md) | Incremental generation, custom code ownership | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
+| [BE-02](../docs/merlin/tasks/BE-02.md) | CRUD commands/queries/DTOs/endpoints | `IN_PROGRESS` | csharp-emitter.ts emits dummy Feature lambdas (Results.Ok(new { feature })), invalid MapGet body Dictionary bindings, and unparameterized .ToListAsync(ct). Real DTOs, [FromRoute]/[FromQuery] binding, filtering/pagination, {id} detail lookup (404), and CRUD mutations remain open. |
+| [BE-03](../docs/merlin/tasks/BE-03.md) | Business action custom API/handler extension | `IN_PROGRESS` | csharp-emitter.ts & packager.ts emit I{Feature}CustomHandler interfaces and stub .custom.cs files returning input, but handlers are not wired into DI/routes and flow ExecuteStepAsync is a stub. |
+| [BE-04](../docs/merlin/tasks/BE-04.md) | Business validations và domain invariants | `IN_PROGRESS` | RuleDef simulation passes in JS, but csharp-emitter.ts stubs ValidateRule as value is not null; FluentValidation validator classes, async external rule registry, and constraint-to-domain error mapping are not emitted. |
+| [BE-05](../docs/merlin/tasks/BE-05.md) | Workflow to typed C# state transitions | `IN_PROGRESS` | csharp-emitter.ts emits Stateless StateMachine configuration, but flow stateTransition calls dummy ExecuteStepAsync stub without guards, EF Core state persistence, or concurrency checks. |
+| [BE-06](../docs/merlin/tasks/BE-06.md) | Authorization and resource scope policies | `TODO` | Control API enforces workspace RBAC, but generated .NET Web apps lack JWT bearer auth, .RequireAuthorization(), workspace claim checks, and owner predicate query filtering. |
+| [BE-07](../docs/merlin/tasks/BE-07.md) | Incremental generation, custom code ownership | `IN_PROGRESS` | planner.ts/packager.ts classify generated/custom-owned/scaffold paths, but packager.ts outputs fresh archives without on-disk incremental diff, custom source carry-forward, or overwrite protection. |
 
 ### AR — Architecture Engine and Compiler
 
-| ID | Task | Status | Acceptance |
+| ID | Task | Status | Gap / Notes |
 |---|---|---|---|
-| [AR-01](../docs/merlin/tasks/AR-01.md) | Architecture Profile contract and capability catalog | DONE | Versioned profile schema/catalog, explicit project settings selection, legacy settings migration, immutable profile snapshot and digest pinned to GenerationJob; unsupported combinations fail closed. |
-| [AR-02](../docs/merlin/tasks/AR-02.md) | Compile Business IR into a deterministic GenerationPlan | DONE | Pure compiler maps typed IR + exact profile + pinned toolchain into immutable project graph, output ownership and generator DAG; same inputs yield byte-identical plan digest. |
-| [AR-03](../docs/merlin/tasks/AR-03.md) | OSS-first generator adapter registry and orchestration | DONE | Deterministic adapter DAG execution in per-job staging; reuse dotnet templates, NJsonSchema, Scriban, EF Core/dotnet-ef and NSwag; enforce output declarations, process safety, license policy and BE-07 ownership. |
-| [AR-04](../docs/merlin/tasks/AR-04.md) | Architecture conformance and generated-project validation | DONE | Release build and architecture conformance are separate reports; validate project reference direction, namespace/layout, forbidden dependencies and bounded-context isolation using MSBuild/Roslyn. |
-| [AR-05](../docs/merlin/tasks/AR-05.md) | Connect application-generation pipeline to GenerationWorker | DONE | Replace manifest-only executor with a real IGenerationExecutor implementation; generate, Release-build, conformance-check and store immutable application/report artifacts while preserving leases, fencing, idempotency and workspace isolation. |
+| [AR-03](../docs/merlin/tasks/AR-03.md) | OSS-first generator adapter registry and orchestration | `IN_PROGRESS` | Deterministic TS emitter pipeline runs in-process, but pluggable external tool adapters (dotnet, dotnet-ef, nswag, Scriban) and worker-driven stage orchestration remain unimplemented. |
+| [AR-04](../docs/merlin/tasks/AR-04.md) | Architecture conformance and generated-project validation | `BLOCKED` | checkConformance validates manifest/profile rules (with ARCH-001..003 & ARCH-007 hardcoded true). Real dotnet build -c Release and MSBuild/Roslyn conformance validation are blocked without .NET SDK in this container. |
+| [AR-05](../docs/merlin/tasks/AR-05.md) | Connect application-generation pipeline to GenerationWorker | `TODO` | POST /generation-jobs runs synchronously in-request without background worker, lease fencing, Release build receipt, or conformance quality gate enforcement. |
 
 ### P4 — Frontend Generator
 
-| ID | Task | Status | Acceptance |
+| ID | Task | Status | Gap / Notes |
 |---|---|---|---|
-| [FE-01](../docs/merlin/tasks/FE-01.md) | React template with routing and layouts | DONE | Keep React/Vite base; evaluate Refine MIT for CRUD/admin resources rather than building list/form/filter/pagination state from scratch. |
-| [FE-02](../docs/merlin/tasks/FE-02.md) | OpenAPI TypeScript client generation | DONE | Generate TypeScript clients from ASP.NET Core OpenAPI using NSwag; do not hand-maintain duplicate API client types. |
-| [FE-03](../docs/merlin/tasks/FE-03.md) | CRUD List/Create/Edit/Detail templates | DONE | Reuse Refine MIT hooks/components/data-provider patterns for List/Create/Edit/Show; custom code maps Business IR to resource metadata and bespoke screens. |
-| [FE-04](../docs/merlin/tasks/FE-04.md) | Role-based navigation and workflow actions | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [FE-05](../docs/merlin/tasks/FE-05.md) | Custom UI extensions, regenerate protection | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-
-### P5 — Business Studio
-
-| ID | Task | Status | Acceptance |
-|---|---|---|---|
-| [ST-01](../docs/merlin/tasks/ST-01.md) | Multi-project dashboard and repository binding | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [ST-02](../docs/merlin/tasks/ST-02.md) | Entity/field/relation graphical editor | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [ST-03](../docs/merlin/tasks/ST-03.md) | Feature and Business Rule editor | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [ST-04](../docs/merlin/tasks/ST-04.md) | API and validation designer | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [ST-05](../docs/merlin/tasks/ST-05.md) | Permissions and revision diff reviewer | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [ST-06](../docs/merlin/tasks/ST-06.md) | Code explorer and build/test result views | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
+| [FE-01](../docs/merlin/tasks/FE-01.md) | React template with routing and layouts | `IN_PROGRESS` | emitRunnableFrontendFiles generates single-page App.tsx without React Router routing, deep links, auth/login layout, or permission-filtered navigation. |
+| [FE-02](../docs/merlin/tasks/FE-02.md) | OpenAPI TypeScript client generation | `IN_PROGRESS` | frontend-emitter.ts emits OpenAPI 3.0 JSON and basic ApiClient stub, missing {id} path interpolation, query string encoding, typed DTO signatures, ProblemDetails ApiError, and 401 session handling. |
+| [FE-03](../docs/merlin/tasks/FE-03.md) | CRUD List/Create/Edit/Detail templates | `IN_PROGRESS` | frontend-emitter.ts emits read-only {Entity}ListPage dumping JSON; live API fetch hooks, pagination, Detail (Show) view, Create/Edit forms, and 409 conflict handling remain unimplemented. |
+| [FE-04](../docs/merlin/tasks/FE-04.md) | Role-based navigation and workflow actions | `TODO` | Generated React pages have no role/permission navigation filtering or workflow state transition actions. |
+| [FE-05](../docs/merlin/tasks/FE-05.md) | Custom UI extensions, regenerate protection | `TODO` | frontend-emitter.ts emits only placeholder comment // <businessforge-custom-slot>; UI custom slot registry and safe regeneration preservation remain unimplemented. |
 
 ### P6 — Visualization
 
-| ID | Task | Status | Acceptance |
+| ID | Task | Status | Gap / Notes |
 |---|---|---|---|
-| [V-01](../docs/merlin/tasks/V-01.md) | MSBuild/Roslyn C# symbol index | DONE | Use Roslyn syntax/semantic APIs and MSBuild project evaluation for symbol/source spans; custom code maps symbols to stable business feature IDs. |
-| [V-02](../docs/merlin/tasks/V-02.md) | React/TypeScript source mapping | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [V-03](../docs/merlin/tasks/V-03.md) | Unified business-to-code graph | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [V-04](../docs/merlin/tasks/V-04.md) | React Flow, ERD, Mermaid sequence views | DONE | Use @xyflow/react (React Flow, MIT) for canvas interaction; custom code supplies business nodes, call edges, sequence data and source navigation. |
-| [V-05](../docs/merlin/tasks/V-05.md) | Click to source and impact analysis | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
+| [V-01](../docs/merlin/tasks/V-01.md) | MSBuild/Roslyn C# symbol index | `BLOCKED` | Currently replaced by heuristic findLine text search in tests-emitter.ts; real MSBuild/Roslyn semantic C# symbol & overload indexing is blocked without .NET SDK/Roslyn. |
+| [V-02](../docs/merlin/tasks/V-02.md) | React/TypeScript source mapping | `IN_PROGRESS` | tests-emitter.ts uses simple line substring search; AST-based React/TypeScript symbol mapping and import alias resolution remain unimplemented. |
+| [V-05](../docs/merlin/tasks/V-05.md) | Click to source and impact analysis | `IN_PROGRESS` | VisualizationView jumps to Codegen artifact tabs, but line-level scroll/highlight, reverse rule-to-feature impact analysis, and revision SHA source inspection remain incomplete. |
 
 ### P7 — Test Engine
 
-| ID | Task | Status | Acceptance |
+| ID | Task | Status | Gap / Notes |
 |---|---|---|---|
-| [T-01](../docs/merlin/tasks/T-01.md) | Rule Test Case Designer + simulation | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [T-02](../docs/merlin/tasks/T-02.md) | Generate NUnit domain/unit tests | DONE | Use NUnit (MIT) already present in the CleanArchitecture template or xUnit (Apache-2.0); generator emits test cases from explicit business acceptance scenarios, not implementation-only assumptions. |
-| [T-03](../docs/merlin/tasks/T-03.md) | Testcontainers PostgreSQL integration | DONE | Use Testcontainers for .NET (MIT) with PostgreSQL container; custom tests cover migration, tenant isolation, job concurrency and persistence semantics. |
-| [T-04](../docs/merlin/tasks/T-04.md) | Playwright end-to-end tests | DONE | Use Microsoft Playwright (Apache-2.0) for browser E2E; custom tests cover generated CRUD/workflow/permission journeys. |
-| [T-05](../docs/merlin/tasks/T-05.md) | Test profile switching and quality gates | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [T-06](../docs/merlin/tasks/T-06.md) | Regression, concurrency and regen tests | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
+| [T-02](../docs/merlin/tasks/T-02.md) | Generate NUnit domain/unit tests | `IN_PROGRESS` | tests-emitter.ts emits NUnit [Test] skeletons whose bodies contain only Assert.Pass(); generated acceptance tests do not exercise real C# validators/handlers or run via dotnet test. |
+| [T-03](../docs/merlin/tasks/T-03.md) | Testcontainers PostgreSQL integration | `TODO` | tests-emitter.ts emits a single Assert.Pass() placeholder; real PostgreSqlBuilder integration, migration/rollback, and tenant concurrency tests remain unimplemented (no Docker/.NET in container). |
+| [T-04](../docs/merlin/tasks/T-04.md) | Playwright end-to-end tests | `TODO` | tests-emitter.ts emits minimal visibility assertions only; full login/CRUD/RBAC Playwright journeys and @playwright/test execution are not configured. |
+| [T-05](../docs/merlin/tasks/T-05.md) | Test profile switching and quality gates | `IN_PROGRESS` | TestPublishView switches preview tabs and runs JS rule/workflow simulation, but real Unit/Integration/E2E test runner profiles and fail-closed skipped-suite release gates remain unimplemented. |
+| [T-06](../docs/merlin/tasks/T-06.md) | Regression, concurrency and regen tests | `IN_PROGRESS` | Platform JS tests pass (36/36 in npm test), but generated C# concurrency, idempotency, and incremental regeneration regression suites remain unimplemented. |
 
 ### P8 — GitHub Integration
 
-| ID | Task | Status | Acceptance |
+| ID | Task | Status | Gap / Notes |
 |---|---|---|---|
-| [G-01](../docs/merlin/tasks/G-01.md) | GitHub App connections and scoped tokens | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [G-02](../docs/merlin/tasks/G-02.md) | Project-to-repository mapping | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [G-03](../docs/merlin/tasks/G-03.md) | Fetch main and generation job lock | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [G-04](../docs/merlin/tasks/G-04.md) | Isolated snapshot generation from main | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [G-05](../docs/merlin/tasks/G-05.md) | Generation ID, commit and audit metadata | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [G-06](../docs/merlin/tasks/G-06.md) | Push main fast-forward only, conflict handling | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [G-07](../docs/merlin/tasks/G-07.md) | Remote SHA verification/retry/status | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
+| [G-01](../docs/merlin/tasks/G-01.md) | GitHub App connections and scoped tokens | `TODO` | GitHub App OAuth/installations, scoped installation tokens, and token redaction remain unimplemented in Node Control API. |
+| [G-02](../docs/merlin/tasks/G-02.md) | Project-to-repository mapping | `IN_PROGRESS` | PUT /api/projects/:id/repository persists owner/repo string in SQLite, but GitHub API repositoryId resolution, rename sync, and duplicate binding conflict checks are unimplemented. |
+| [G-03](../docs/merlin/tasks/G-03.md) | Fetch main and generation job lock | `TODO` | Remote git fetch origin main and distributed repository generation leases remain unimplemented. |
+| [G-04](../docs/merlin/tasks/G-04.md) | Isolated snapshot generation from main | `TODO` | Isolated per-job git clone/worktree checkout from main and selective staged paths remain unimplemented in Node Control API. |
+| [G-05](../docs/merlin/tasks/G-05.md) | Generation ID, commit and audit metadata | `IN_PROGRESS` | publication/routes.ts stores local SQLite publicationHistory entries (generationId, irDigest), not real Git commits with audit trailers. |
+| [G-06](../docs/merlin/tasks/G-06.md) | Push main fast-forward only, conflict handling | `IN_PROGRESS` | publication/routes.ts validates expectedBaseSha against SQLite remoteMainSha locally without executing real fast-forward git push to GitHub. |
+| [G-07](../docs/merlin/tasks/G-07.md) | Remote SHA verification/retry/status | `TODO` | Real remote Git SHA ancestry verification, transport error recovery, and remote status reconciliation remain unimplemented. |
 
 ### P9 — CLI, Demo, MCP and Release
 
-| ID | Task | Status | Acceptance |
+| ID | Task | Status | Gap / Notes |
 |---|---|---|---|
-| [C-01](../docs/merlin/tasks/C-01.md) | CLI create/import multiple projects | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [C-02](../docs/merlin/tasks/C-02.md) | CLI generate/diff/apply | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [C-03](../docs/merlin/tasks/C-03.md) | CLI build and test | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [C-04](../docs/merlin/tasks/C-04.md) | Aspire demo, seed and artifacts | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [C-05](../docs/merlin/tasks/C-05.md) | MacbookLocal MCP adapter | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [C-06](../docs/merlin/tasks/C-06.md) | Acceptance tests across CRM, Inventory, HRM and release | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
+| [C-01](../docs/merlin/tasks/C-01.md) | CLI create/import multiple projects | `IN_PROGRESS` | cli.ts implements list/validate/ir/plan/codegen/diff/test/mcp, but projects create and projects import commands are missing. |
+| [C-02](../docs/merlin/tasks/C-02.md) | CLI generate/diff/apply | `IN_PROGRESS` | cli.ts codegen writes flat .txt files instead of full buildStandaloneAppFiles layout; apply with source-inventory SHA-256 verification and overwrite protection is unimplemented. |
+| [C-03](../docs/merlin/tasks/C-03.md) | CLI build and test | `IN_PROGRESS` | cli.ts test runs JS runTestSuite only; real .NET Release build, generated frontend build, and generated test execution remain unimplemented. |
+| [C-04](../docs/merlin/tasks/C-04.md) | Aspire demo, seed and artifacts | `IN_PROGRESS` | packager.ts generates docker-compose.yml and Dockerfile (no Aspire AppHost), and live multi-app isolated demo execution is unverified. |
+| [C-05](../docs/merlin/tasks/C-05.md) | MacbookLocal MCP adapter | `IN_PROGRESS` | cli.ts mcp and GET /api/mcp/tools only return static tool metadata JSON; runnable MCP stdio/HTTP protocol server and tool dispatch remain unimplemented. |
+| [C-06](../docs/merlin/tasks/C-06.md) | Acceptance tests across CRM, Inventory, HRM and release | `BLOCKED` | JS compiler suites pass across CRM/HRM/Inventory, but full Release acceptance from exported standalone apps is blocked on .NET SDK, BE-02, and T-02..T-04. |
 
 ### EX — Execution Graph Extensions
 
-| ID | Task | Status | Acceptance |
+| ID | Task | Status | Gap / Notes |
 |---|---|---|---|
-| [EX-01](../docs/merlin/tasks/EX-01.md) | Reusable feature/method registry | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [EX-02](../docs/merlin/tasks/EX-02.md) | Execution graph DSL/dependency validation | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [EX-03](../docs/merlin/tasks/EX-03.md) | Async/await/parallel C# mapping | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [EX-04](../docs/merlin/tasks/EX-04.md) | Durable background jobs and scheduling | DONE | Use .NET BackgroundService for execution and Quartz.NET (Apache-2.0) only for durable schedules; GenerationJob status/audit/idempotency remain explicit BusinessForge domain data. |
-| [EX-05](../docs/merlin/tasks/EX-05.md) | Typed external API client/resilience policies | DONE | Use Microsoft.Extensions.Http.Resilience for retry/circuit-breaker/timeout policies and typed HttpClient; custom adapter maps per-business API policies and secrets references. |
-| [EX-06](../docs/merlin/tasks/EX-06.md) | Custom handler/validator registry | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
-| [EX-07](../docs/merlin/tasks/EX-07.md) | Outbox/idempotency/execution trace tests | DONE | Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review |
+| [EX-01](../docs/merlin/tasks/EX-01.md) | Reusable feature/method registry | `IN_PROGRESS` | graph-simulator.ts lists reusable features/queries and subflow/call-feature executes at control-flow level, but typed parameter signature compatibility validation is missing. |
+| [EX-03](../docs/merlin/tasks/EX-03.md) | Async/await/parallel C# mapping | `IN_PROGRESS` | csharp-emitter.ts emits only // Parallel Fork comment and continues sequentially; real Task.WhenAll async fan-out/join C# emission remains unimplemented. |
+| [EX-04](../docs/merlin/tasks/EX-04.md) | Durable background jobs and scheduling | `TODO` | csharp-emitter.ts emits ExecuteStepAsync("background", ...) stub; Quartz.NET scheduling, BackgroundService workers, and transactional outbox execution are unimplemented. |
+| [EX-05](../docs/merlin/tasks/EX-05.md) | Typed external API client/resilience policies | `TODO` | csharp-emitter.ts emits ExecuteStepAsync("external-api", ...) stub; typed HttpClient, Microsoft.Extensions.Http.Resilience policies, and idempotency checks are unimplemented. |
+| [EX-06](../docs/merlin/tasks/EX-06.md) | Custom handler/validator registry | `IN_PROGRESS` | Emits I{Feature}CustomHandler interfaces only; DI AddScoped handler registry resolution, exclusive slot conflict checks, and async validator execution remain unimplemented. |
+| [EX-07](../docs/merlin/tasks/EX-07.md) | Outbox/idempotency/execution trace tests | `TODO` | tests-emitter.ts emits Assert.Pass() placeholder; transactional outbox rollback and idempotent delivery verification tests remain unimplemented. |
 
-### BOOT — Bootstrap Operations
+### DF — Typed Flow Dataflow & Query/CRUD Codegen
 
-| ID | Task | Status | Acceptance |
+| ID | Task | Status | Gap / Notes |
 |---|---|---|---|
-| [BOOT-01](../docs/merlin/tasks/BOOT-01.md) | Clone reference repositories | DONE | Review actual execution result; do not mark DONE without evidence |
-| [BOOT-02](../docs/merlin/tasks/BOOT-02.md) | Create source workspace skeleton | DONE | Review actual execution result; do not mark DONE without evidence |
-| [BOOT-03](../docs/merlin/tasks/BOOT-03.md) | Link an existing external project | DONE | Review actual execution result; do not mark DONE without evidence |
-| [BOOT-04](../docs/merlin/tasks/BOOT-04.md) | Package task registry and roadmap | DONE | Review actual execution result; do not mark DONE without evidence |
-| [BOOT-05](../docs/merlin/tasks/BOOT-05.md) | Package documentation | DONE | Review actual execution result; do not mark DONE without evidence |
-| [BOOT-06](../docs/merlin/tasks/BOOT-06.md) | Write model generator and MSBuild target | DONE | Review actual execution result; do not mark DONE without evidence |
-| [BOOT-07](../docs/merlin/tasks/BOOT-07.md) | Implement task status CLI | DONE | Review actual execution result; do not mark DONE without evidence |
-| [BOOT-08](../docs/merlin/tasks/BOOT-08.md) | Initialize GitHub remote | DONE | Review actual execution result; do not mark DONE without evidence |
-| [BOOT-09](../docs/merlin/tasks/BOOT-09.md) | Push initial source to main | DONE | Review actual execution result; do not mark DONE without evidence |
-
-### AF — Application Factory & Visual Flow Export
-
-| ID | Task | Status | Acceptance |
-|---|---|---|---|
-| AF-01 | Operator Registry & Extended BusinessFlow Schema | DONE | Operator Registry covers Control Flow (switch, forEach, while, parallel, merge, delay, subflow), Data Ops (variable, transform), Business Ops (execution, stateTransition, notification), Validation, and Error Handling (tryCatch) with deterministic validation & simulation. |
-| AF-02 | React Flow (@xyflow/react) Visual Business Logic Designer & NL Flow Draft | DONE | FlowBuilderView uses @xyflow/react with minimap, zoom/pan, categorized Operator Registry palette, multi-port edge wiring, NL-to-Flow draft generator, and live simulation trace highlighting. |
-| AF-03 | Multi-Profile Architecture & Source Structure Designer | DONE | Supports 5 Architecture Profiles (Modular Monolith Clean DDD, Clean Layered, Hexagonal Ports & Adapters, Microservices Event-Driven, Simple Monolith) with live Source Tree & file ownership preview. |
-| AF-04 | Elsa Workflows Adapter & Complete .NET/React Application Scaffold Emitters | DONE | Emits Elsa Workflows 3.x JSON definitions + C# Custom Activities alongside runnable .NET (.slnx, .csproj, Program.cs, appsettings.json) and React+Vite (package.json, vite.config.ts, App.tsx) + Docker Compose files. |
-| AF-05 | Standalone Application Packager & ZIP Export Endpoint + Studio Action | DONE | Authenticated GET /api/projects/:projectId/export.zip and /api/generation-jobs/:jobId/export.zip package full standalone app into deterministic ZIP archive downloadable directly from Studio. |
-| AF-06 | End-to-End Application Factory Verification & Regression Tests | DONE | Automated tests verify all new Flow operators, Elsa JSON generation, multi-profile conformance, source tree preview, NL-to-Flow draft API, ZIP archive contents, TypeScript build/lint, and full test suite. |
+| DF-01 | Typed Node Input/Output Schema Contracts & Binding Validation | `TODO` | Addresses gap identified in BusinessFlow reverse audit: operators currently rely on untyped string expressions (leftOperand, outputExpression) without formal I/O contracts. |
+| DF-02 | React Flow Dataflow Canvas (useNodeConnections / useNodesData) & Node I/O Inspector | `TODO` | Eliminates manual guesswork when wiring multi-step CRUD, query, transform, and condition nodes. |
+| DF-03 | Parameterized Query (List Filter/Sort/Pagination & Detail Lookup) Flow Simulation | `TODO` | Enables end-to-end creation and simulation of GET List + GET Detail business flows (e.g., ListProducts & GetProductById) in Studio. |
+| DF-04 | Production ASP.NET Core [FromRoute]/[FromQuery] & EF Core Query/Detail Emitter | `TODO` | Replaces bare .ToListAsync(ct) and stub feature lambdas with buildable ASP.NET Core query/detail endpoints. |
+| DF-05 | OpenAPI Param/Response Schemas, TS Client Route Interpolation & Live CRUD/Detail Pages | `TODO` | Completes the end-to-end path from visual GET List/Detail flow design to working React + API UI. |
 
 ## Update and inspect
 
 ```bash
 python3 tasks/scripts/taskctl.py summary
-python3 tasks/scripts/taskctl.py list --phase AR
-python3 tasks/scripts/taskctl.py show AR-01
-python3 tasks/scripts/taskctl.py set AR-01 IN_PROGRESS
+python3 tasks/scripts/taskctl.py list --phase DF
+python3 tasks/scripts/taskctl.py show BE-02
+python3 tasks/scripts/taskctl.py set DF-01 IN_PROGRESS
 ```
 
-Use DONE only after dependencies and acceptance evidence are verified and committed. The CLI enforces declared dependencies when transitioning to DONE.
+Use `DONE` only after dependencies and acceptance evidence are verified and committed. `taskctl.py` enforces declared dependencies when transitioning to `DONE`.

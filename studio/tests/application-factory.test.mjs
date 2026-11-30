@@ -210,6 +210,21 @@ test('AF-06: Control API exposes operators, NL flow draft, source tree, and auth
     assert.equal(draftJson.validation.valid, true);
     assert.ok(draftJson.flow.nodes.length >= 5);
 
+    const pkgUnauth = await fetch(`${baseUrl}/api/projects/crm/package-preview`);
+    assert.equal(pkgUnauth.status, 401);
+
+    const pkgRes = await fetch(`${baseUrl}/api/projects/crm/package-preview`, { headers: authHeaders });
+    assert.equal(pkgRes.status, 200);
+    const pkgJson = await pkgRes.json();
+    assert.equal(pkgJson.validation.valid, true);
+    assert.equal(pkgJson.conformance.architectureCompliant, true);
+    assert.ok(pkgJson.totalFiles >= 20);
+    assert.ok(pkgJson.categoryCounts.backend >= 5);
+    assert.ok(pkgJson.categoryCounts.frontend >= 5);
+    assert.ok(pkgJson.categoryCounts.infra >= 3);
+    assert.ok(pkgJson.files.some((f) => f.path === 'Dockerfile' && f.category === 'infra'));
+    assert.ok(pkgJson.files.some((f) => f.path === 'backend/workflows/crm.elsa.json' && f.category === 'workflows'));
+
     const zipRes = await fetch(`${baseUrl}/api/projects/crm/export.zip`, { headers: authHeaders });
     assert.equal(zipRes.status, 200);
     assert.equal(zipRes.headers.get('content-type'), 'application/zip');

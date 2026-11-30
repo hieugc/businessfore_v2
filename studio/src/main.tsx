@@ -7,10 +7,11 @@ import { SchemaStudioView } from './components/SchemaStudioView';
 import { VisualizationView } from './components/VisualizationView';
 import { CodegenDatabaseView } from './components/CodegenDatabaseView';
 import { FlowBuilderView } from './components/FlowBuilderView';
+import { PackagingView } from './components/PackagingView';
 import { TestPublishView } from './components/TestPublishView';
 import './style.css';
 
-type SectionId = 'overview' | 'schema' | 'flow' | 'visuals' | 'codegen' | 'tests';
+type SectionId = 'overview' | 'schema' | 'flow' | 'visuals' | 'codegen' | 'packaging' | 'tests';
 
 function SignIn({ onLogin }: { onLogin: (session: Session) => void }) {
   const [username, setUsername] = useState('');
@@ -154,6 +155,7 @@ function StudioWorkspace({ session, onSignOut }: { session: Session; onSignOut: 
     { id: 'flow', label: 'Flow Builder' },
     { id: 'visuals', label: 'ERD & Graphs' },
     { id: 'codegen', label: 'Code & Database' },
+    { id: 'packaging', label: 'Packaging' },
     { id: 'tests', label: 'Tests & Release' },
   ];
 
@@ -275,6 +277,17 @@ function StudioWorkspace({ session, onSignOut }: { session: Session; onSignOut: 
               bundle={bundle}
               initialTab={codegenTab}
               onSignOut={onSignOut}
+            />
+          )}
+          {section === 'packaging' && (
+            <PackagingView
+              session={session}
+              bundle={bundle}
+              onRefreshBundle={() => {
+                setRefreshTick((n) => n + 1);
+                setBundleTick((n) => n + 1);
+              }}
+              onOpenSection={(target) => setSection(target)}
             />
           )}
           {section === 'tests' && (

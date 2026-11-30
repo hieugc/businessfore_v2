@@ -791,6 +791,42 @@ export async function exportJobZip(
   return response.blob();
 }
 
+export type PackageFileCategory = 'backend' | 'workflows' | 'frontend' | 'database' | 'tests' | 'infra' | 'reports';
+
+export type PackagePreviewFile = {
+  path: string;
+  category: PackageFileCategory;
+  layer: string;
+  ownership: FileOwnership;
+  sizeBytes: number;
+  content: string;
+};
+
+export type PackagePreviewResponse = {
+  project: Project;
+  profile: ArchitectureProfile;
+  settings: ProjectSettings;
+  manifestVersion: string;
+  manifestSha256: string;
+  validation: ValidationResult;
+  ir: { irDigest: string };
+  plan: CodegenBundle['plan'];
+  conformance: CodegenBundle['conformance'];
+  totalFiles: number;
+  totalBytes: number;
+  categoryCounts: Record<PackageFileCategory, number>;
+  files: PackagePreviewFile[];
+};
+
+export function getProjectPackagePreview(
+  token: string,
+  projectId: string,
+  signal?: AbortSignal,
+  fetcher: Fetcher = fetch
+): Promise<PackagePreviewResponse> {
+  return request(`/api/projects/${encodeURIComponent(projectId)}/package-preview`, { signal }, token, fetcher);
+}
+
 export function triggerBlobDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

@@ -4,10 +4,15 @@ import { Router } from 'express';
 import { z } from 'zod';
 import {
   buildSourceTreePreview,
+  buildStandaloneAppFiles,
+  checkConformance,
+  compileBusinessIr,
+  compileGenerationPlan,
   emitCodeBundle,
   exportStandaloneAppZip,
   OPERATOR_REGISTRY,
   sha256Hex,
+  validateManifest,
 } from '../../../compiler/index.ts';
 import { AppError, GUID_PATTERN, SLUG_PATTERN } from '../../../shared/errors.ts';
 import { DEFAULT_PROFILE, toJobResponse, toProjectSummary } from '../../domain/models.ts';
@@ -34,6 +39,18 @@ function safeZipFilename(projectId: string): string {
   return `${cleaned || 'application'}-standalone-app.zip`;
 }
 
+type PackageFileCategory = 'backend' | 'workflows' | 'frontend' | 'database' | 'tests' | 'infra' | 'reports';
+
+function classifyPackageFile(relPath: string): PackageFileCategory {
+  if (relPath.startsWith('backend/tests/') || relPath.startsWith('frontend/tests/')) return 'tests';
+  if (relPath.startsWith('backend/workflows/') || relPath.includes('/Workflows/')) return 'workflows';
+  if (relPath.startsWith('backend/')) return 'backend';
+  if (relPath.startsWith('frontend/')) return 'frontend';
+  if (relPath.startsWith('database/') || relPath.startsWith('contracts/')) return 'database';
+  if (relPath.startsWith('reports/') || relPath === 'manifest.json') return 'reports';
+  return 'infra';
+}
+
 export function createCodegenRouter(store: SqliteWorkspaceStore, auth: AuthService): Router {
   const router = Router();
 
@@ -54,6 +71,71 @@ export function createCodegenRouter(store: SqliteWorkspaceStore, auth: AuthServi
       projectId: project.id,
       profileId: `${profile.id}@${profile.version}`,
       entries,
+    });
+  });
+
+  router.get('/api/projects/:projectId/package-preview', auth.requireAuth('Viewer'), (req: AuthenticatedRequest, res) => {
+    const projectId = assertSlug(req.params.projectId);
+    const project = store.getProject(req.auth!.workspaceId, projectId);
+    if (!project) {
+      res.status(404).end();
+      return;
+    }
+    const profile = store.profilesById.get(project.profileId) ?? DEFAULT_PROFILE;
+    const fixtures = store.fixturesByProject.get(project.id) ?? null;
+
+    const validation = validateManifest(project.manifest);
+    const ir = compileBusinessIr(project.manifest);
+    const plan = compileGenerationPlan(ir, profile, project.settings);
+    const conformance = checkConformance(project.manifest, profile, project.settings);
+    const sourceTree = buildSourceTreePreview(project.manifest, profile, project.settings);
+    const treeMap = new Map(sourceTree.map((entry) => [entry.path, entry]));
+
+    const fileMap = buildStandaloneAppFiles(project.manifest, project.settings, profile, fixtures);
+    const categoryCounts: Record<PackageFileCategory, number> = {
+      backend: 0,
+      workflows: 0,
+      frontend: 0,
+      database: 0,
+      tests: 0,
+      infra: 0,
+      reports: 0,
+    };
+
+    let totalBytes = 0;
+    const files = Object.keys(fileMap)
+      .sort((a, b) => a.localeCompare(b))
+      .map((relPath) => {
+        const content = fileMap[relPath];
+        const sizeBytes = Buffer.byteLength(content, 'utf8');
+        const category = classifyPackageFile(relPath);
+        const treeEntry = treeMap.get(relPath);
+        categoryCounts[category] += 1;
+        totalBytes += sizeBytes;
+        return {
+          path: relPath,
+          category,
+          layer: treeEntry?.layer ?? category,
+          ownership: treeEntry?.ownership ?? (relPath.endsWith('.g.cs') || relPath.includes('/generated/') ? 'generated' : 'scaffold'),
+          sizeBytes,
+          content,
+        };
+      });
+
+    res.json({
+      project: toProjectSummary(project),
+      profile,
+      settings: project.settings,
+      manifestVersion: project.manifestVersion,
+      manifestSha256: project.manifestSha256,
+      validation,
+      ir: { irDigest: ir.irDigest },
+      plan,
+      conformance,
+      totalFiles: files.length,
+      totalBytes,
+      categoryCounts,
+      files,
     });
   });
 
