@@ -208,9 +208,20 @@ export type RuleDef = {
 export type FlowOperatorKind =
   | 'start'
   | 'variable'
+  | 'transform'
   | 'condition'
-  | 'execution'
+  | 'switch'
+  | 'forEach'
+  | 'while'
+  | 'parallel'
+  | 'merge'
+  | 'delay'
+  | 'subflow'
   | 'validation'
+  | 'execution'
+  | 'stateTransition'
+  | 'notification'
+  | 'tryCatch'
   | 'end';
 
 export type FlowNodeConfig = {
@@ -223,6 +234,19 @@ export type FlowNodeConfig = {
   leftOperand?: string;
   operator?: '==' | '!=' | '>' | '>=' | '<' | '<=' | 'contains' | 'isEmpty';
   rightOperand?: string;
+  switchCases?: string[];
+  collectionExpression?: string;
+  itemVarName?: string;
+  loopCondition?: string;
+  maxIterations?: number;
+  delayMs?: number;
+  subflowId?: string;
+  workflowId?: string;
+  triggerId?: string;
+  notificationChannel?: 'email' | 'webhook' | 'in-app';
+  recipientExpression?: string;
+  retryCount?: number;
+  transformMapping?: Record<string, string>;
   executionKind?: 'save' | 'query' | 'call-feature' | 'external-api' | 'background' | 'compute';
   target?: string;
   assignResultTo?: string;
@@ -246,8 +270,34 @@ export type FlowEdgeDef = {
   id: string;
   fromNodeId: string;
   toNodeId: string;
-  branch?: 'default' | 'true' | 'false';
+  branch?: 'default' | 'true' | 'false' | 'case' | 'loop' | 'done' | 'catch' | 'parallel';
+  caseValue?: string;
   label?: string;
+};
+
+export type FileOwnership = 'generated' | 'custom-owned' | 'scaffold' | 'report';
+
+export type SourceTreeEntry = {
+  path: string;
+  layer: string;
+  ownership: FileOwnership;
+  description: string;
+};
+
+export type OperatorCategory = 'Control Flow' | 'Data Operations' | 'Business Operations' | 'Error Handling';
+
+export type OperatorMetadata = {
+  kind: FlowOperatorKind;
+  category: OperatorCategory;
+  title: string;
+  description: string;
+  accentColor: string;
+  defaultLabel: string;
+  inputPorts: string[];
+  outputPorts: Array<{ id: string; label: string; branch: NonNullable<FlowEdgeDef['branch']> }>;
+  elsaActivityType: string;
+  csharpPattern: string;
+  defaultConfig: FlowNodeConfig;
 };
 
 export type BusinessFlowDef = {
@@ -421,6 +471,7 @@ export type CodegenBundle = {
     warnings: ValidationIssue[];
     errors: ValidationIssue[];
   };
+  sourceTree: SourceTreeEntry[];
   symbolIndex: SymbolIndexEntry[];
   sequenceDiagrams: SequenceDiagramEntry[];
   artifacts: {
@@ -431,6 +482,8 @@ export type CodegenBundle = {
     csharpEndpoints: string;
     csharpScaffolding: string;
     csharpCustomExtensions: string;
+    elsaDefinitionsJson: string;
+    elsaActivitiesCs: string;
     openApiJson: string;
     typescriptModels: string;
     typescriptClient: string;
@@ -676,4 +729,73 @@ export function updateUserRole(token: string, userId: string, role: 'Viewer' | '
 
 export function deleteUser(token: string, userId: string, signal?: AbortSignal): Promise<{ message: string }> {
   return request(`/api/users/${encodeURIComponent(userId)}`, { method: 'DELETE', signal }, token, fetch);
+}
+
+export function listFlowOperators(token: string, signal?: AbortSignal, fetcher: Fetcher = fetch): Promise<{ operators: OperatorMetadata[] }> {
+  return request('/api/compiler/operators', { signal }, token, fetcher);
+}
+
+export function draftFlowFromPrompt(
+  token: string,
+  projectId: string,
+  prompt: string,
+  signal?: AbortSignal,
+  fetcher: Fetcher = fetch
+): Promise<{ flow: BusinessFlowDef; validation: ValidationResult }> {
+  return request(
+    `/api/projects/${encodeURIComponent(projectId)}/flows/draft`,
+    { method: 'POST', signal, body: JSON.stringify({ prompt }) },
+    token,
+    fetcher
+  );
+}
+
+export function getProjectSourceTree(
+  token: string,
+  projectId: string,
+  signal?: AbortSignal,
+  fetcher: Fetcher = fetch
+): Promise<{ projectId: string; profileId: string; entries: SourceTreeEntry[] }> {
+  return request(`/api/projects/${encodeURIComponent(projectId)}/source-tree`, { signal }, token, fetcher);
+}
+
+export async function exportProjectZip(
+  token: string,
+  projectId: string,
+  signal?: AbortSignal,
+  fetcher: Fetcher = fetch
+): Promise<Blob> {
+  const response = await fetcher(`/api/projects/${encodeURIComponent(projectId)}/export.zip`, {
+    signal,
+    redirect: 'error',
+    cache: 'no-store',
+    headers: { authorization: 'Bearer ' + token },
+  });
+  if (!response.ok) throw new ApiError(response.status, 'HTTP ' + response.status);
+  return response.blob();
+}
+
+export async function exportJobZip(
+  token: string,
+  jobId: string,
+  signal?: AbortSignal,
+  fetcher: Fetcher = fetch
+): Promise<Blob> {
+  const response = await fetcher(`/api/generation-jobs/${guid(jobId)}/export.zip`, {
+    signal,
+    redirect: 'error',
+    cache: 'no-store',
+    headers: { authorization: 'Bearer ' + token },
+  });
+  if (!response.ok) throw new ApiError(response.status, 'HTTP ' + response.status);
+  return response.blob();
+}
+
+export function triggerBlobDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }

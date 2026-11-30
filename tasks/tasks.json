@@ -72,6 +72,11 @@
       "id": "BOOT",
       "name": "Bootstrap Operations",
       "count": 9
+    },
+    {
+      "id": "AF",
+      "name": "Application Factory & Visual Flow Export",
+      "count": 6
     }
   ],
   "tasks": [
@@ -1578,6 +1583,102 @@
         "entryInSnapshot": true,
         "milestone": "Đã ghi DONE trong registry · kiểm hồi quy khi thành phần thay đổi",
         "acceptanceCase": "Dùng bare remote fixture có commit cạnh tranh → dừng; no change không sinh commit mới. Không stage local secrets, artifacts hoặc thay đổi ngoài task vào batch."
+      }
+    },
+    {
+      "id": "AF-01",
+      "phase": "AF",
+      "title": "Operator Registry & Extended BusinessFlow Schema",
+      "status": "DONE",
+      "depends_on": [
+        "EX-02"
+      ],
+      "acceptance": "Operator Registry covers Control Flow (switch, forEach, while, parallel, merge, delay, subflow), Data Ops (variable, transform), Business Ops (execution, stateTransition, notification), Validation, and Error Handling (tryCatch) with deterministic validation & simulation.",
+      "notes": "Expanded FlowOperatorKind, operator metadata registry, validator rules, and graph-simulator execution.",
+      "merlin": {
+        "entry": "backend/compiler/operator-registry.ts",
+        "entryInSnapshot": true
+      }
+    },
+    {
+      "id": "AF-02",
+      "phase": "AF",
+      "title": "React Flow (@xyflow/react) Visual Business Logic Designer & NL Flow Draft",
+      "status": "DONE",
+      "depends_on": [
+        "AF-01",
+        "V-04"
+      ],
+      "acceptance": "FlowBuilderView uses @xyflow/react with minimap, zoom/pan, categorized Operator Registry palette, multi-port edge wiring, NL-to-Flow draft generator, and live simulation trace highlighting.",
+      "notes": "Replaces manual SVG drag board with @xyflow/react canvas.",
+      "merlin": {
+        "entry": "studio/src/components/FlowBuilderView.tsx",
+        "entryInSnapshot": true
+      }
+    },
+    {
+      "id": "AF-03",
+      "phase": "AF",
+      "title": "Multi-Profile Architecture & Source Structure Designer",
+      "status": "DONE",
+      "depends_on": [
+        "AR-01",
+        "AR-02"
+      ],
+      "acceptance": "Supports 5 Architecture Profiles (Modular Monolith Clean DDD, Clean Layered, Hexagonal Ports & Adapters, Microservices Event-Driven, Simple Monolith) with live Source Tree & file ownership preview.",
+      "notes": "Profiles stored under business/architecture/profiles/ and exposed via /api/projects/:id/source-tree.",
+      "merlin": {
+        "entry": "backend/compiler/planner.ts",
+        "entryInSnapshot": true
+      }
+    },
+    {
+      "id": "AF-04",
+      "phase": "AF",
+      "title": "Elsa Workflows Adapter & Complete .NET/React Application Scaffold Emitters",
+      "status": "DONE",
+      "depends_on": [
+        "AF-01",
+        "AF-03"
+      ],
+      "acceptance": "Emits Elsa Workflows 3.x JSON definitions + C# Custom Activities alongside runnable .NET (.slnx, .csproj, Program.cs, appsettings.json) and React+Vite (package.json, vite.config.ts, App.tsx) + Docker Compose files.",
+      "notes": "Bridges BusinessFlow JSON to Elsa Workflow Definitions and runnable full-stack output.",
+      "merlin": {
+        "entry": "backend/compiler/emitters/elsa-emitter.ts",
+        "entryInSnapshot": true
+      }
+    },
+    {
+      "id": "AF-05",
+      "phase": "AF",
+      "title": "Standalone Application Packager & ZIP Export Endpoint + Studio Action",
+      "status": "DONE",
+      "depends_on": [
+        "AF-04"
+      ],
+      "acceptance": "Authenticated GET /api/projects/:projectId/export.zip and /api/generation-jobs/:jobId/export.zip package full standalone app into deterministic ZIP archive downloadable directly from Studio.",
+      "notes": "Uses jszip with file ownership metadata and Dockerfile/docker-compose.yml.",
+      "merlin": {
+        "entry": "backend/compiler/packager.ts",
+        "entryInSnapshot": true
+      }
+    },
+    {
+      "id": "AF-06",
+      "phase": "AF",
+      "title": "End-to-End Application Factory Verification & Regression Tests",
+      "status": "DONE",
+      "depends_on": [
+        "AF-02",
+        "AF-03",
+        "AF-04",
+        "AF-05"
+      ],
+      "acceptance": "Automated tests verify all new Flow operators, Elsa JSON generation, multi-profile conformance, source tree preview, NL-to-Flow draft API, ZIP archive contents, TypeScript build/lint, and full test suite.",
+      "notes": "Comprehensive regression + new feature verification.",
+      "merlin": {
+        "entry": "studio/tests/application-factory.test.mjs",
+        "entryInSnapshot": true
       }
     }
   ]

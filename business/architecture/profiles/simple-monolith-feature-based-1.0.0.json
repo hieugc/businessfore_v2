@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "1.0",
+  "id": "simple-monolith-feature-based",
+  "version": "1.0.0",
+  "deploymentTopology": "Monolith",
+  "applicationArchitecture": "Layered",
+  "domainModel": "TransactionScript",
+  "codeOrganization": "FeatureBased",
+  "apiPresentation": "MinimalApi",
+  "frontendPresentation": "ReactSPA",
+  "persistenceProvider": "EFCorePostgreSQL",
+  "integrationStyles": [
+    "REST"
+  ],
+  "enabledCapabilities": [
+    "backend",
+    "database",
+    "frontend",
+    "models",
+    "tests"
+  ]
+}

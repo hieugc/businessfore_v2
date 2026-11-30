@@ -255,11 +255,22 @@ function resolveFlowValue(expr: string | undefined, vars: Record<string, unknown
     }
   }
 
-  // Support simple path lookup: input.amount, leadAmount, etc.
-  if (trimmed.startsWith('input.')) {
-    const key = trimmed.slice('input.'.length);
-    const inputObj = (vars.input as Record<string, unknown> | undefined) ?? {};
-    return inputObj[key];
+  // Support dotted path lookup: input.amount, mapped.tier, item.sku, etc.
+  if (trimmed.includes('.')) {
+    const parts = trimmed.split('.');
+    let cur: unknown = vars[parts[0]];
+    if (cur === undefined && parts[0] !== 'input') {
+      cur = (vars.input as Record<string, unknown> | undefined)?.[parts[0]];
+    }
+    for (let i = 1; i < parts.length; i += 1) {
+      if (cur !== null && cur !== undefined && typeof cur === 'object') {
+        cur = (cur as Record<string, unknown>)[parts[i]];
+      } else {
+        cur = undefined;
+        break;
+      }
+    }
+    if (cur !== undefined) return cur;
   }
   if (trimmed in vars) return vars[trimmed];
   const inputObj = (vars.input as Record<string, unknown> | undefined) ?? {};
@@ -308,7 +319,8 @@ export interface FlowTraceStep {
 export function simulateBusinessFlow(
   flow: import('./contracts.ts').BusinessFlowDef,
   initialInput: Record<string, unknown> = {},
-  manifest?: BusinessManifest
+  manifest?: BusinessManifest,
+  depth = 0
 ) {
   const vars: Record<string, unknown> = { input: structuredClone(initialInput) };
   for (const [k, v] of Object.entries(initialInput)) {
@@ -335,7 +347,19 @@ export function simulateBusinessFlow(
   const stepsTrace: FlowTraceStep[] = [];
   let current: import('./contracts.ts').FlowNodeDef | undefined = startNode;
   let guardCounter = 0;
-  const maxSteps = Math.max(25, flow.nodes.length * 4);
+  const maxSteps = Math.max(25, flow.nodes.length * 6);
+  let activeCatchTargetId: string | null = null;
+
+  const pickNextEdge = (fromId: string, preferredBranch?: string) => {
+    if (preferredBranch) {
+      const exact = flow.edges.find((e) => e.fromNodeId === fromId && e.branch === preferredBranch);
+      if (exact) return exact;
+    }
+    return (
+      flow.edges.find((e) => e.fromNodeId === fromId && (!e.branch || e.branch === 'default')) ??
+      flow.edges.find((e) => e.fromNodeId === fromId)
+    );
+  };
 
   while (current && guardCounter < maxSteps) {
     guardCounter += 1;
@@ -349,7 +373,7 @@ export function simulateBusinessFlow(
         label: current.label,
         detail: `Trigger ${cfg.triggerMethod || 'POST'} ${cfg.triggerPath || '/api/' + flow.id}`,
       });
-      const nextEdge = flow.edges.find((e) => e.fromNodeId === current!.id);
+      const nextEdge = pickNextEdge(current.id);
       if (nextEdge) visitedEdgeIds.push(nextEdge.id);
       current = nextEdge ? nodeMap.get(nextEdge.toNodeId) : undefined;
       continue;
@@ -365,7 +389,26 @@ export function simulateBusinessFlow(
         label: current.label,
         detail: `Set ${varName} = ${JSON.stringify(val)}`,
       });
-      const nextEdge = flow.edges.find((e) => e.fromNodeId === current!.id);
+      const nextEdge = pickNextEdge(current.id);
+      if (nextEdge) visitedEdgeIds.push(nextEdge.id);
+      current = nextEdge ? nodeMap.get(nextEdge.toNodeId) : undefined;
+      continue;
+    }
+
+    if (current.kind === 'transform') {
+      const varName = (cfg.varName || 'mappedDto').trim();
+      const mapped: Record<string, unknown> = {};
+      for (const [k, expr] of Object.entries(cfg.transformMapping ?? {})) {
+        mapped[k] = resolveFlowValue(expr, vars);
+      }
+      vars[varName] = mapped;
+      stepsTrace.push({
+        nodeId: current.id,
+        kind: current.kind,
+        label: current.label,
+        detail: `Transform -> ${varName} (${Object.keys(mapped).length} fields)`,
+      });
+      const nextEdge = pickNextEdge(current.id);
       if (nextEdge) visitedEdgeIds.push(nextEdge.id);
       current = nextEdge ? nodeMap.get(nextEdge.toNodeId) : undefined;
       continue;
@@ -387,6 +430,15 @@ export function simulateBusinessFlow(
           errCode = res.errorCode || errCode;
           errMsg = res.message || errMsg;
         }
+      } else if (cfg.operator) {
+        valid = evaluateConditionNode(cfg.leftOperand, cfg.operator, cfg.rightOperand, vars);
+      } else if (cfg.leftOperand) {
+        const candidate = resolveFlowValue(cfg.leftOperand, vars);
+        valid =
+          candidate !== null &&
+          candidate !== undefined &&
+          String(candidate).trim() !== '' &&
+          !(typeof candidate === 'number' && candidate < 0);
       }
       if (!valid) {
         stepsTrace.push({
@@ -395,6 +447,13 @@ export function simulateBusinessFlow(
           label: current.label,
           detail: `Rejected [${errCode}]: ${errMsg}`,
         });
+        if (activeCatchTargetId && nodeMap.has(activeCatchTargetId)) {
+          vars.lastError = { errorCode: errCode, message: errMsg };
+          const catchTarget = activeCatchTargetId;
+          activeCatchTargetId = null;
+          current = nodeMap.get(catchTarget);
+          continue;
+        }
         return {
           flowId: flow.id,
           outcome: 'rejected' as const,
@@ -412,7 +471,7 @@ export function simulateBusinessFlow(
         label: current.label,
         detail: `Validation guard passed (${cfg.ruleId || 'inline'})`,
       });
-      const nextEdge = flow.edges.find((e) => e.fromNodeId === current!.id);
+      const nextEdge = pickNextEdge(current.id);
       if (nextEdge) visitedEdgeIds.push(nextEdge.id);
       current = nextEdge ? nodeMap.get(nextEdge.toNodeId) : undefined;
       continue;
@@ -436,6 +495,223 @@ export function simulateBusinessFlow(
       continue;
     }
 
+    if (current.kind === 'switch') {
+      const actual = String(resolveFlowValue(cfg.leftOperand, vars) ?? '');
+      const caseEdge =
+        flow.edges.find(
+          (e) =>
+            e.fromNodeId === current!.id &&
+            e.branch === 'case' &&
+            (e.caseValue === actual || e.label === actual)
+        ) ?? pickNextEdge(current.id, 'default');
+      stepsTrace.push({
+        nodeId: current.id,
+        kind: current.kind,
+        label: current.label,
+        branchTaken: caseEdge?.caseValue || caseEdge?.label || 'default',
+        detail: `Switch(${cfg.leftOperand || 'value'} = ${actual}) -> ${caseEdge?.caseValue || caseEdge?.label || 'default'}`,
+      });
+      if (caseEdge) visitedEdgeIds.push(caseEdge.id);
+      current = caseEdge ? nodeMap.get(caseEdge.toNodeId) : undefined;
+      continue;
+    }
+
+    if (current.kind === 'forEach') {
+      const rawCollection = resolveFlowValue(cfg.collectionExpression, vars);
+      const items = Array.isArray(rawCollection) ? rawCollection : [];
+      const limit = Math.min(items.length, cfg.maxIterations ?? 25);
+      const itemVar = cfg.itemVarName || 'item';
+      const loopEdge = flow.edges.find((e) => e.fromNodeId === current!.id && e.branch === 'loop');
+      const doneEdge =
+        flow.edges.find((e) => e.fromNodeId === current!.id && (e.branch === 'done' || e.branch === 'default'));
+      for (let idx = 0; idx < limit; idx += 1) {
+        vars[itemVar] = items[idx];
+        vars[`${itemVar}Index`] = idx;
+        if (loopEdge && nodeMap.has(loopEdge.toNodeId)) {
+          visitedEdgeIds.push(loopEdge.id);
+          const bodyNode = nodeMap.get(loopEdge.toNodeId)!;
+          visitedNodeIds.push(bodyNode.id);
+          stepsTrace.push({
+            nodeId: bodyNode.id,
+            kind: bodyNode.kind,
+            label: bodyNode.label,
+            branchTaken: `item[${idx}]`,
+            detail: `Loop ${itemVar}[${idx}] = ${JSON.stringify(items[idx])}`,
+          });
+        }
+      }
+      stepsTrace.push({
+        nodeId: current.id,
+        kind: current.kind,
+        label: current.label,
+        branchTaken: 'done',
+        detail: `ForEach processed ${limit} item(s) from ${cfg.collectionExpression || 'collection'}`,
+      });
+      if (doneEdge) visitedEdgeIds.push(doneEdge.id);
+      current = doneEdge ? nodeMap.get(doneEdge.toNodeId) : undefined;
+      continue;
+    }
+
+    if (current.kind === 'while') {
+      const limit = cfg.maxIterations ?? 10;
+      let iter = 0;
+      const loopEdge = flow.edges.find((e) => e.fromNodeId === current!.id && e.branch === 'loop');
+      const doneEdge =
+        flow.edges.find((e) => e.fromNodeId === current!.id && (e.branch === 'done' || e.branch === 'default'));
+      while (iter < limit && evaluateConditionNode(cfg.leftOperand, cfg.operator, cfg.rightOperand, vars)) {
+        iter += 1;
+        vars.loopIteration = iter;
+        if (loopEdge && nodeMap.has(loopEdge.toNodeId)) {
+          visitedEdgeIds.push(loopEdge.id);
+          visitedNodeIds.push(loopEdge.toNodeId);
+        }
+        // Prevent infinite loop in pure simulation if body doesn't mutate operand
+        if (iter >= 3 && !loopEdge) break;
+      }
+      stepsTrace.push({
+        nodeId: current.id,
+        kind: current.kind,
+        label: current.label,
+        branchTaken: 'done',
+        detail: `While evaluated ${iter} iteration(s) (max ${limit})`,
+      });
+      if (doneEdge) visitedEdgeIds.push(doneEdge.id);
+      current = doneEdge ? nodeMap.get(doneEdge.toNodeId) : undefined;
+      continue;
+    }
+
+    if (current.kind === 'parallel' || current.kind === 'merge' || current.kind === 'delay') {
+      const outgoing = flow.edges.filter((e) => e.fromNodeId === current!.id);
+      if (current.kind === 'parallel') {
+        for (const pe of outgoing.filter((e) => e.branch === 'parallel')) {
+          visitedEdgeIds.push(pe.id);
+          if (nodeMap.has(pe.toNodeId)) visitedNodeIds.push(pe.toNodeId);
+        }
+      }
+      const nextEdge = pickNextEdge(current.id);
+      if (nextEdge) visitedEdgeIds.push(nextEdge.id);
+      stepsTrace.push({
+        nodeId: current.id,
+        kind: current.kind,
+        label: current.label,
+        detail:
+          current.kind === 'delay'
+            ? `Delay ${cfg.delayMs ?? 1000}ms`
+            : current.kind === 'parallel'
+            ? `Forked ${outgoing.length} branch(es)`
+            : 'Merged branches',
+      });
+      current = nextEdge ? nodeMap.get(nextEdge.toNodeId) : undefined;
+      continue;
+    }
+
+    if (current.kind === 'subflow') {
+      const targetFlow = (manifest?.flows ?? []).find((f) => f.id === cfg.subflowId);
+      if (!targetFlow || depth >= 4) {
+        stepsTrace.push({
+          nodeId: current.id,
+          kind: current.kind,
+          label: current.label,
+          detail: `Subflow '${cfg.subflowId}' unavailable or max depth reached`,
+        });
+      } else {
+        const subResult = simulateBusinessFlow(targetFlow, initialInput, manifest, depth + 1);
+        if (cfg.assignResultTo) vars[cfg.assignResultTo] = subResult.output;
+        stepsTrace.push({
+          nodeId: current.id,
+          kind: current.kind,
+          label: current.label,
+          detail: `Subflow ${targetFlow.name} -> HTTP ${subResult.statusCode} (${JSON.stringify(subResult.output)})`,
+        });
+      }
+      const nextEdge = pickNextEdge(current.id);
+      if (nextEdge) visitedEdgeIds.push(nextEdge.id);
+      current = nextEdge ? nodeMap.get(nextEdge.toNodeId) : undefined;
+      continue;
+    }
+
+    if (current.kind === 'stateTransition') {
+      const wf = (manifest?.workflows ?? []).find((w) => w.id === cfg.workflowId) ?? manifest?.workflows?.[0];
+      const triggerId = cfg.triggerId || wf?.transitions[0]?.triggerId || '';
+      const currentState = String(vars[wf?.stateField || 'Status'] ?? wf?.initialStateId ?? '');
+      if (wf && triggerId) {
+        const res = simulateWorkflow(wf, currentState, triggerId);
+        if (cfg.assignResultTo) vars[cfg.assignResultTo] = res;
+        if (res.allowed) {
+          vars[wf.stateField] = res.nextStateId;
+        }
+        stepsTrace.push({
+          nodeId: current.id,
+          kind: current.kind,
+          label: current.label,
+          detail: res.reason,
+        });
+        if (!res.allowed) {
+          if (activeCatchTargetId && nodeMap.has(activeCatchTargetId)) {
+            vars.lastError = { errorCode: res.errorCode, message: res.reason };
+            const catchTarget = activeCatchTargetId;
+            activeCatchTargetId = null;
+            current = nodeMap.get(catchTarget);
+            continue;
+          }
+          return {
+            flowId: flow.id,
+            outcome: 'rejected' as const,
+            statusCode: 409,
+            visitedNodeIds,
+            visitedEdgeIds,
+            stepsTrace,
+            finalVariables: vars,
+            output: { errorCode: res.errorCode, message: res.reason },
+          };
+        }
+      } else {
+        stepsTrace.push({
+          nodeId: current.id,
+          kind: current.kind,
+          label: current.label,
+          detail: 'State transition skipped (no workflow bound)',
+        });
+      }
+      const nextEdge = pickNextEdge(current.id);
+      if (nextEdge) visitedEdgeIds.push(nextEdge.id);
+      current = nextEdge ? nodeMap.get(nextEdge.toNodeId) : undefined;
+      continue;
+    }
+
+    if (current.kind === 'notification') {
+      const channel = cfg.notificationChannel || 'email';
+      const recipient = resolveFlowValue(cfg.recipientExpression, vars) ?? 'user@example.com';
+      const message = resolveFlowValue(cfg.expression, vars) ?? 'Notification sent';
+      vars.lastNotification = { channel, recipient, message };
+      stepsTrace.push({
+        nodeId: current.id,
+        kind: current.kind,
+        label: current.label,
+        detail: `Notify [${channel}] -> ${String(recipient)}: ${String(message)}`,
+      });
+      const nextEdge = pickNextEdge(current.id);
+      if (nextEdge) visitedEdgeIds.push(nextEdge.id);
+      current = nextEdge ? nodeMap.get(nextEdge.toNodeId) : undefined;
+      continue;
+    }
+
+    if (current.kind === 'tryCatch') {
+      const catchEdge = flow.edges.find((e) => e.fromNodeId === current!.id && e.branch === 'catch');
+      activeCatchTargetId = catchEdge?.toNodeId ?? null;
+      if (catchEdge) visitedEdgeIds.push(catchEdge.id);
+      stepsTrace.push({
+        nodeId: current.id,
+        kind: current.kind,
+        label: current.label,
+        detail: `Entered Try block (retries=${cfg.retryCount ?? 0}${activeCatchTargetId ? ', catch handler wired' : ''})`,
+      });
+      const nextEdge = pickNextEdge(current.id, 'default');
+      if (nextEdge) visitedEdgeIds.push(nextEdge.id);
+      current = nextEdge ? nodeMap.get(nextEdge.toNodeId) : undefined;
+      continue;
+    }
+
     if (current.kind === 'execution') {
       const kind = cfg.executionKind || 'save';
       const target = cfg.target || flow.entityId || 'Entity';
@@ -447,7 +723,7 @@ export function simulateBusinessFlow(
         label: current.label,
         detail: `${kind} -> ${target}${cfg.assignResultTo ? ` (assigned to ${cfg.assignResultTo})` : ''}`,
       });
-      const nextEdge = flow.edges.find((e) => e.fromNodeId === current!.id);
+      const nextEdge = pickNextEdge(current.id);
       if (nextEdge) visitedEdgeIds.push(nextEdge.id);
       current = nextEdge ? nodeMap.get(nextEdge.toNodeId) : undefined;
       continue;

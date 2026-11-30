@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "1.0",
+  "id": "clean-architecture-layered",
+  "version": "1.0.0",
+  "deploymentTopology": "Monolith",
+  "applicationArchitecture": "CleanArchitecture",
+  "domainModel": "DDDTactical",
+  "codeOrganization": "LayerBased",
+  "apiPresentation": "Controllers",
+  "frontendPresentation": "ReactSPA",
+  "persistenceProvider": "EFCorePostgreSQL",
+  "integrationStyles": [
+    "REST"
+  ],
+  "enabledCapabilities": [
+    "backend",
+    "database",
+    "frontend",
+    "models",
+    "tests"
+  ]
+}

@@ -1,5 +1,5 @@
-import { sha256Hex } from '../shared/hash.ts';
-import type { ArchitectureProfile, BusinessManifest, ProjectSettings } from './contracts.ts';
+import { sha256Hex, toPascal, toSnake } from '../shared/hash.ts';
+import type { ArchitectureProfile, BusinessManifest, ProjectSettings, SourceTreeEntry } from './contracts.ts';
 import type { compileBusinessIr } from './ir-diff.ts';
 import { validateManifest } from './validator.ts';
 
@@ -23,7 +23,7 @@ export function compileGenerationPlan(
     {
       id: 'emit-backend-slices',
       order: 5,
-      adapter: 'CleanArchitectureVSliceEmitter',
+      adapter: `${profile.applicationArchitecture}${profile.codeOrganization}Emitter`,
       dependsOn: ['emit-persistence'],
       ownership: 'custom-extension-points',
       enabled: settings.generateBackend,
@@ -54,7 +54,7 @@ export function compileGenerationPlan(
     {
       id: 'conformance-check',
       order: 9,
-      adapter: 'CleanArchitectureConformanceGate',
+      adapter: `${profile.applicationArchitecture}ConformanceGate`,
       dependsOn: ['emit-persistence', 'emit-backend-slices', 'emit-frontend', 'emit-tests'],
       ownership: 'report',
     },
@@ -75,8 +75,118 @@ export function compileGenerationPlan(
   };
 }
 
+export function buildSourceTreePreview(
+  manifest: BusinessManifest,
+  profile: ArchitectureProfile,
+  settings: ProjectSettings
+): SourceTreeEntry[] {
+  const slug = manifest.project;
+  const prefix = toPascal(slug);
+  const entries: SourceTreeEntry[] = [];
+
+  if (settings.generateBackend) {
+    entries.push(
+      { path: `backend/${slug}.slnx`, layer: 'Solution', ownership: 'scaffold', description: `${profile.applicationArchitecture} solution descriptor` },
+      { path: `backend/Directory.Packages.props`, layer: 'Solution', ownership: 'scaffold', description: 'Pinned NuGet dependency versions (MIT/Apache-2.0)' }
+    );
+
+    if (profile.applicationArchitecture === 'Hexagonal') {
+      entries.push(
+        { path: `backend/src/${prefix}.Domain/${prefix}.Domain.csproj`, layer: 'Core.Domain', ownership: 'scaffold', description: 'Core domain entities & value objects' },
+        { path: `backend/src/${prefix}.Domain/Entities/${slug}.g.cs`, layer: 'Core.Domain', ownership: 'generated', description: 'Generated domain entities & enums' },
+        { path: `backend/src/${prefix}.Application/${prefix}.Application.csproj`, layer: 'Ports.Application', ownership: 'scaffold', description: 'Inbound/outbound ports & use cases' },
+        { path: `backend/src/${prefix}.Application/Ports/${slug}CustomExtensions.cs`, layer: 'Ports.Application', ownership: 'custom-owned', description: 'User-owned port adapters' },
+        { path: `backend/src/${prefix}.Infrastructure/${prefix}.Infrastructure.csproj`, layer: 'Adapters.Persistence', ownership: 'scaffold', description: 'EF Core & Outbox outbound adapters' },
+        { path: `backend/src/${prefix}.Infrastructure/Adapters/${slug}DbContext.g.cs`, layer: 'Adapters.Persistence', ownership: 'generated', description: `${settings.databaseProvider} EF Core DbContext` }
+      );
+    } else if (profile.codeOrganization === 'LayerBased') {
+      entries.push(
+        { path: `backend/src/${prefix}.Domain/${prefix}.Domain.csproj`, layer: 'Domain', ownership: 'scaffold', description: 'Domain entities & invariants' },
+        { path: `backend/src/${prefix}.Domain/${slug}.g.cs`, layer: 'Domain', ownership: 'generated', description: 'Generated domain models' },
+        { path: `backend/src/${prefix}.Application/${prefix}.Application.csproj`, layer: 'Application', ownership: 'scaffold', description: 'Layered application services' },
+        { path: `backend/src/${prefix}.Application/${slug}CustomExtensions.cs`, layer: 'Application', ownership: 'custom-owned', description: 'Custom service extensions' },
+        { path: `backend/src/${prefix}.Infrastructure/${prefix}.Infrastructure.csproj`, layer: 'Infrastructure', ownership: 'scaffold', description: 'Repositories & persistence' },
+        { path: `backend/src/${prefix}.Infrastructure/${slug}DbContext.g.cs`, layer: 'Infrastructure', ownership: 'generated', description: `${settings.databaseProvider} DbContext` }
+      );
+    } else {
+      entries.push(
+        { path: `backend/src/${prefix}.Domain/${prefix}.Domain.csproj`, layer: 'App.Domain', ownership: 'scaffold', description: 'Domain aggregate roots & value types' },
+        { path: `backend/src/${prefix}.Domain/${slug}.g.cs`, layer: 'App.Domain', ownership: 'generated', description: 'Generated entities, enums & value objects' },
+        { path: `backend/src/${prefix}.Application/${prefix}.Application.csproj`, layer: 'App.Application', ownership: 'scaffold', description: `${profile.codeOrganization} application handlers` },
+        { path: `backend/src/${prefix}.Application/${slug}CustomExtensions.cs`, layer: 'App.Application', ownership: 'custom-owned', description: 'Custom-owned handler extension interfaces' },
+        { path: `backend/src/${prefix}.Infrastructure/${prefix}.Infrastructure.csproj`, layer: 'App.Infrastructure', ownership: 'scaffold', description: `${settings.databaseProvider} persistence & migrations` },
+        { path: `backend/src/${prefix}.Infrastructure/${slug}DbContext.g.cs`, layer: 'App.Infrastructure', ownership: 'generated', description: 'EF Core DbContext & constraints' }
+      );
+    }
+
+    entries.push(
+      { path: `backend/src/${prefix}.Web/${prefix}.Web.csproj`, layer: 'App.Web', ownership: 'scaffold', description: `${profile.apiPresentation} host project` },
+      { path: `backend/src/${prefix}.Web/Program.cs`, layer: 'App.Web', ownership: 'scaffold', description: 'ASP.NET Core DI, Auth, OpenAPI & Flow host' },
+      { path: `backend/src/${prefix}.Web/appsettings.json`, layer: 'App.Web', ownership: 'scaffold', description: `${settings.databaseProvider} connection & runtime config` },
+      { path: `backend/src/${prefix}.Web/${slug}Endpoints.g.cs`, layer: 'App.Web', ownership: 'generated', description: 'API endpoints, FluentValidation, Stateless & Flow handlers' },
+      { path: `backend/src/${prefix}.Application/Workflows/ElsaActivities.g.cs`, layer: 'Workflows', ownership: 'generated', description: 'Elsa Workflows 3.x Custom Activity adapters' },
+      { path: `backend/workflows/${slug}.elsa.json`, layer: 'Workflows', ownership: 'generated', description: 'Compiled Elsa 3.x Workflow Definition JSON' },
+      { path: `backend/tests/${prefix}.Application.Tests/${prefix}.Application.Tests.csproj`, layer: 'Tests', ownership: 'scaffold', description: 'NUnit & Testcontainers test project' },
+      { path: `backend/tests/${slug}AcceptanceTests.g.cs`, layer: 'Tests', ownership: 'generated', description: 'Rule, workflow & flow branch unit tests' },
+      { path: `backend/tests/${slug}IntegrationTests.g.cs`, layer: 'Tests', ownership: 'generated', description: 'PostgreSQL Testcontainers integration suite' }
+    );
+  }
+
+  entries.push(
+    { path: `database/${slug}.schema.sql`, layer: 'Database', ownership: 'generated', description: `${settings.databaseProvider} DDL schema` },
+    { path: `database/${slug}.seed.sql`, layer: 'Database', ownership: 'generated', description: 'Deterministic fixture seed script' },
+    { path: `contracts/openapi.json`, layer: 'Contracts', ownership: 'generated', description: 'OpenAPI 3.0 specification' }
+  );
+
+  if (settings.generateFrontend) {
+    entries.push(
+      { path: `frontend/package.json`, layer: 'Frontend', ownership: 'scaffold', description: 'React 19 + Vite workspace manifest' },
+      { path: `frontend/index.html`, layer: 'Frontend', ownership: 'scaffold', description: 'SPA entry document' },
+      { path: `frontend/vite.config.ts`, layer: 'Frontend', ownership: 'scaffold', description: 'Vite bundler + API proxy configuration' },
+      { path: `frontend/tsconfig.json`, layer: 'Frontend', ownership: 'scaffold', description: 'Strict TypeScript config' },
+      { path: `frontend/src/main.tsx`, layer: 'Frontend', ownership: 'scaffold', description: 'React root mount' },
+      { path: `frontend/src/App.tsx`, layer: 'Frontend', ownership: 'scaffold', description: 'Generated CRUD & Flow execution shell' },
+      { path: `frontend/src/generated/${slug}.generated.ts`, layer: 'Frontend', ownership: 'generated', description: 'TypeScript domain interfaces' },
+      { path: `frontend/src/generated/${slug}.client.ts`, layer: 'Frontend', ownership: 'generated', description: 'Typed OpenAPI HTTP client' },
+      { path: `frontend/src/generated/${slug}.resources.ts`, layer: 'Frontend', ownership: 'generated', description: 'Refine MIT resource catalog' },
+      { path: `frontend/src/generated/${slug}.pages.tsx`, layer: 'Frontend', ownership: 'generated', description: 'Entity CRUD & Flow runner views' },
+      { path: `frontend/tests/${slug}.e2e.spec.ts`, layer: 'Tests', ownership: 'generated', description: 'Playwright end-to-end journey spec' }
+    );
+  }
+
+  entries.push(
+    { path: `Dockerfile`, layer: 'Deploy', ownership: 'scaffold', description: 'Multi-stage .NET + React production image' },
+    { path: `docker-compose.yml`, layer: 'Deploy', ownership: 'scaffold', description: 'App + Database local stack orchestration' },
+    { path: `.github/workflows/ci.yml`, layer: 'CI/CD', ownership: 'scaffold', description: 'Build, test & architecture conformance pipeline' },
+    { path: `README.md`, layer: 'Docs', ownership: 'scaffold', description: 'Standalone application quickstart guide' },
+    { path: `manifest.json`, layer: 'Reports', ownership: 'generated', description: 'Canonical Business Definition snapshot' },
+    { path: `reports/business-ir.json`, layer: 'Reports', ownership: 'report', description: 'Compiled deterministic Business IR' },
+    { path: `reports/generation-plan.json`, layer: 'Reports', ownership: 'report', description: 'Deterministic GenerationPlan DAG' },
+    { path: `reports/conformance-report.json`, layer: 'Reports', ownership: 'report', description: 'Architecture & dependency conformance report' }
+  );
+
+  for (const feat of manifest.features ?? []) {
+    if (feat.implementation === 'custom') {
+      entries.push({
+        path: `backend/src/${prefix}.Application/Features/${toPascal(feat.entityId || slug)}/${toSnake(feat.name)}.custom.cs`,
+        layer: 'App.Application',
+        ownership: 'custom-owned',
+        description: `Custom extension slot for ${feat.id}`,
+      });
+    }
+  }
+
+  return entries;
+}
+
+const SUPPORTED_ARCHS = new Set(['CleanArchitecture', 'Hexagonal', 'Onion', 'Layered']);
+
 export function checkConformance(manifest: BusinessManifest, profile: ArchitectureProfile, settings: ProjectSettings) {
   const validation = validateManifest(manifest);
+  const isMicroservices = profile.deploymentTopology === 'Microservices';
+  const hasEventIntegration =
+    profile.integrationStyles.includes('EventBus') || profile.integrationStyles.includes('Outbox');
+
   const rules = [
     {
       id: 'ARCH-001',
@@ -86,7 +196,7 @@ export function checkConformance(manifest: BusinessManifest, profile: Architectu
     },
     {
       id: 'ARCH-002',
-      name: 'Application layer uses CQRS slices without direct Infrastructure references',
+      name: `Application layer enforces ${profile.codeOrganization} isolation without Infrastructure leakage`,
       layer: 'App.Application',
       passed: true,
     },
@@ -115,13 +225,13 @@ export function checkConformance(manifest: BusinessManifest, profile: Architectu
     },
     {
       id: 'ARCH-006',
-      name: 'Bounded-context isolation preserves project reference direction (Web -> Application -> Domain)',
+      name: `Bounded-context dependency direction aligns with ${profile.applicationArchitecture} (${profile.deploymentTopology})`,
       layer: `${profile.applicationArchitecture}`,
-      passed: profile.applicationArchitecture === 'CleanArchitecture',
+      passed: SUPPORTED_ARCHS.has(profile.applicationArchitecture) && (!isMicroservices || hasEventIntegration),
     },
     {
       id: 'ARCH-007',
-      name: 'OSS license gate excludes commercial/RPL packages (uses Mapster, FluentValidation, Stateless, Refine MIT)',
+      name: 'OSS license gate excludes commercial/RPL packages (uses Mapster, FluentValidation, Stateless, Elsa, Refine MIT)',
       layer: 'DependencyPolicy',
       passed: true,
     },

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": "1.0",
+  "id": "hexagonal-ports-adapters",
+  "version": "1.0.0",
+  "deploymentTopology": "ModularMonolith",
+  "applicationArchitecture": "Hexagonal",
+  "domainModel": "DDDTactical",
+  "codeOrganization": "DomainBased",
+  "apiPresentation": "MinimalApi",
+  "frontendPresentation": "ReactSPA",
+  "persistenceProvider": "EFCorePostgreSQL",
+  "integrationStyles": [
+    "REST",
+    "Outbox"
+  ],
+  "enabledCapabilities": [
+    "backend",
+    "database",
+    "frontend",
+    "models",
+    "tests"
+  ]
+}

@@ -347,7 +347,30 @@ export function validateManifest(manifest: BusinessManifest): ValidationResult {
       }
     }
 
+    const workflowsById = new Set((manifest.workflows ?? []).map((w) => w.id));
+    const allFlowIds = new Set((manifest.flows ?? []).map((f) => f.id));
+    const reachable = new Set<string>();
+    if (starts[0]) {
+      const q = [starts[0].id];
+      while (q.length > 0) {
+        const cur = q.shift()!;
+        if (reachable.has(cur)) continue;
+        reachable.add(cur);
+        for (const edge of flow.edges.filter((e) => e.fromNodeId === cur)) {
+          if (nodeMap.has(edge.toNodeId) && !reachable.has(edge.toNodeId)) q.push(edge.toNodeId);
+        }
+      }
+    }
+
     for (const node of flow.nodes) {
+      if (starts.length === 1 && !reachable.has(node.id)) {
+        warnings.push({
+          severity: 'warning',
+          code: 'FLOW_UNREACHABLE_NODE',
+          path: `flows[${flIdx}].nodes.${node.id}`,
+          message: `Node '${node.label}' in '${flow.name}' is unreachable from Start.`,
+        });
+      }
       if (node.kind === 'condition') {
         const out = flow.edges.filter((e) => e.fromNodeId === node.id);
         const hasTrue = out.some((e) => e.branch === 'true' || !e.branch || e.branch === 'default');
@@ -358,6 +381,67 @@ export function validateManifest(manifest: BusinessManifest): ValidationResult {
             code: 'FLOW_INCOMPLETE_BRANCH',
             path: `flows[${flIdx}].nodes.${node.id}`,
             message: `If/Else node '${node.label}' in '${flow.name}' should connect both True and False branches.`,
+          });
+        }
+      } else if (node.kind === 'switch') {
+        const out = flow.edges.filter((e) => e.fromNodeId === node.id);
+        if (out.length === 0) {
+          warnings.push({
+            severity: 'warning',
+            code: 'FLOW_SWITCH_NO_CASES',
+            path: `flows[${flIdx}].nodes.${node.id}`,
+            message: `Switch node '${node.label}' in '${flow.name}' has no outgoing case edges.`,
+          });
+        }
+      } else if (node.kind === 'subflow') {
+        const subId = node.config?.subflowId;
+        if (!subId) {
+          errors.push({
+            severity: 'error',
+            code: 'FLOW_MISSING_SUBFLOW_ID',
+            path: `flows[${flIdx}].nodes.${node.id}.config.subflowId`,
+            message: `Subflow node '${node.label}' requires a target subflowId.`,
+          });
+        } else if (subId === flow.id) {
+          errors.push({
+            severity: 'error',
+            code: 'FLOW_SELF_RECURSIVE_SUBFLOW',
+            path: `flows[${flIdx}].nodes.${node.id}.config.subflowId`,
+            message: `Subflow node '${node.label}' cannot invoke its own flow '${flow.id}'.`,
+          });
+        } else if (!allFlowIds.has(subId)) {
+          errors.push({
+            severity: 'error',
+            code: 'FLOW_UNKNOWN_SUBFLOW',
+            path: `flows[${flIdx}].nodes.${node.id}.config.subflowId`,
+            message: `Subflow node '${node.label}' references unknown flow '${subId}'.`,
+          });
+        }
+      } else if (node.kind === 'stateTransition') {
+        const wfId = node.config?.workflowId;
+        if (wfId && !workflowsById.has(wfId)) {
+          errors.push({
+            severity: 'error',
+            code: 'FLOW_UNKNOWN_WORKFLOW',
+            path: `flows[${flIdx}].nodes.${node.id}.config.workflowId`,
+            message: `StateTransition node '${node.label}' references unknown workflow '${wfId}'.`,
+          });
+        }
+      } else if (node.kind === 'forEach' && !node.config?.collectionExpression) {
+        warnings.push({
+          severity: 'warning',
+          code: 'FLOW_FOREACH_COLLECTION',
+          path: `flows[${flIdx}].nodes.${node.id}.config.collectionExpression`,
+          message: `ForEach node '${node.label}' should specify collectionExpression.`,
+        });
+      } else if (node.kind === 'tryCatch') {
+        const hasCatch = flow.edges.some((e) => e.fromNodeId === node.id && e.branch === 'catch');
+        if (!hasCatch) {
+          warnings.push({
+            severity: 'warning',
+            code: 'FLOW_TRYCATCH_NO_CATCH',
+            path: `flows[${flIdx}].nodes.${node.id}`,
+            message: `Try/Catch node '${node.label}' has no 'catch' error handler branch.`,
           });
         }
       }

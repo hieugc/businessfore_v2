@@ -1,6 +1,13 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { runTestSuite, simulateBusinessFlow, simulateRule, simulateWorkflow } from '../../../compiler/index.ts';
+import {
+  buildFlowDraftFromPrompt,
+  runTestSuite,
+  simulateBusinessFlow,
+  simulateRule,
+  simulateWorkflow,
+  validateManifest,
+} from '../../../compiler/index.ts';
 import { AppError, SLUG_PATTERN } from '../../../shared/errors.ts';
 import type { AuthenticatedRequest } from '../../domain/models.ts';
 import type { AuthService } from '../../infrastructure/auth-service.ts';
@@ -16,8 +23,37 @@ const simulateSchema = z.object({
   flowInput: z.record(z.string(), z.unknown()).optional(),
 });
 
+const flowDraftSchema = z.object({
+  prompt: z.string().trim().min(3, 'Prompt must be at least 3 characters.').max(2000),
+});
+
 export function createSimulationRouter(store: SqliteWorkspaceStore, auth: AuthService): Router {
   const router = Router();
+
+  router.post('/api/projects/:projectId/flows/draft', auth.requireAuth('Editor'), (req: AuthenticatedRequest, res) => {
+    const projectId = String(req.params.projectId ?? '');
+    if (!SLUG_PATTERN.test(projectId)) {
+      throw new AppError(400, 'Invalid project id.');
+    }
+    const project = store.getProject(req.auth!.workspaceId, projectId);
+    if (!project) {
+      res.status(404).end();
+      return;
+    }
+
+    const body = flowDraftSchema.parse(req.body ?? {});
+    const flow = buildFlowDraftFromPrompt(body.prompt, project.manifest);
+    const candidateManifest = {
+      ...project.manifest,
+      flows: [...(project.manifest.flows ?? []), flow],
+    };
+    const validation = validateManifest(candidateManifest);
+
+    res.json({
+      flow,
+      validation,
+    });
+  });
 
   router.post('/api/projects/:projectId/simulate', auth.requireAuth('Viewer'), (req: AuthenticatedRequest, res) => {
     const projectId = String(req.params.projectId ?? '');

@@ -17,7 +17,8 @@
 | P9 | CLI, Demo, MCP and Release | 6 | 6 | 0 | 0 |
 | EX | Execution Graph Extensions | 7 | 7 | 0 | 0 |
 | BOOT | Bootstrap Operations | 9 | 9 | 0 | 0 |
-| **Total** | | **83** | **83** | **0** | **0** |
+| AF | Application Factory & Visual Flow Export | 6 | 6 | 0 | 0 |
+| **Total** | | **89** | **89** | **0** | **0** |
 
 [Architecture Engine blueprint](../docs/14-architecture-engine-blueprint.md) · [Superpowers execution plan](../docs/superpowers/README.md)
 
@@ -170,6 +171,17 @@
 | [BOOT-07](../docs/merlin/tasks/BOOT-07.md) | Implement task status CLI | DONE | Review actual execution result; do not mark DONE without evidence |
 | [BOOT-08](../docs/merlin/tasks/BOOT-08.md) | Initialize GitHub remote | DONE | Review actual execution result; do not mark DONE without evidence |
 | [BOOT-09](../docs/merlin/tasks/BOOT-09.md) | Push initial source to main | DONE | Review actual execution result; do not mark DONE without evidence |
+
+### AF — Application Factory & Visual Flow Export
+
+| ID | Task | Status | Acceptance |
+|---|---|---|---|
+| AF-01 | Operator Registry & Extended BusinessFlow Schema | DONE | Operator Registry covers Control Flow (switch, forEach, while, parallel, merge, delay, subflow), Data Ops (variable, transform), Business Ops (execution, stateTransition, notification), Validation, and Error Handling (tryCatch) with deterministic validation & simulation. |
+| AF-02 | React Flow (@xyflow/react) Visual Business Logic Designer & NL Flow Draft | DONE | FlowBuilderView uses @xyflow/react with minimap, zoom/pan, categorized Operator Registry palette, multi-port edge wiring, NL-to-Flow draft generator, and live simulation trace highlighting. |
+| AF-03 | Multi-Profile Architecture & Source Structure Designer | DONE | Supports 5 Architecture Profiles (Modular Monolith Clean DDD, Clean Layered, Hexagonal Ports & Adapters, Microservices Event-Driven, Simple Monolith) with live Source Tree & file ownership preview. |
+| AF-04 | Elsa Workflows Adapter & Complete .NET/React Application Scaffold Emitters | DONE | Emits Elsa Workflows 3.x JSON definitions + C# Custom Activities alongside runnable .NET (.slnx, .csproj, Program.cs, appsettings.json) and React+Vite (package.json, vite.config.ts, App.tsx) + Docker Compose files. |
+| AF-05 | Standalone Application Packager & ZIP Export Endpoint + Studio Action | DONE | Authenticated GET /api/projects/:projectId/export.zip and /api/generation-jobs/:jobId/export.zip package full standalone app into deterministic ZIP archive downloadable directly from Studio. |
+| AF-06 | End-to-End Application Factory Verification & Regression Tests | DONE | Automated tests verify all new Flow operators, Elsa JSON generation, multi-profile conformance, source tree preview, NL-to-Flow draft API, ZIP archive contents, TypeScript build/lint, and full test suite. |
 
 ## Update and inspect
 

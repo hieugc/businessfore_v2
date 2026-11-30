@@ -4,11 +4,15 @@ export * from './validator.ts';
 export * from './ir-diff.ts';
 export * from './planner.ts';
 export * from './graph-simulator.ts';
+export * from './operator-registry.ts';
+export * from './emitters/elsa-emitter.ts';
+export * from './packager.ts';
 
 import type { ArchitectureProfile, BusinessManifest, FixtureFile, ProjectSettings } from './contracts.ts';
 import { compileBusinessIr } from './ir-diff.ts';
-import { checkConformance, compileGenerationPlan } from './planner.ts';
+import { buildSourceTreePreview, checkConformance, compileGenerationPlan } from './planner.ts';
 import { emitCsharpArtifacts } from './emitters/csharp-emitter.ts';
+import { emitElsaArtifacts } from './emitters/elsa-emitter.ts';
 import { emitFrontendArtifacts } from './emitters/frontend-emitter.ts';
 import { emitSeedSql, emitSqlDdl } from './emitters/sql-emitter.ts';
 import { emitTestAndTraceArtifacts } from './emitters/tests-emitter.ts';
@@ -22,10 +26,12 @@ export function emitCodeBundle(
   const ir = compileBusinessIr(manifest);
   const plan = compileGenerationPlan(ir, profile, settings);
   const conformance = checkConformance(manifest, profile, settings);
+  const sourceTree = buildSourceTreePreview(manifest, profile, settings);
 
   const sqlDdl = emitSqlDdl(manifest, settings, ir.irDigest);
   const seedSql = emitSeedSql(manifest, fixtures);
   const csharp = emitCsharpArtifacts(manifest, profile);
+  const elsa = emitElsaArtifacts(manifest);
   const frontend = emitFrontendArtifacts(manifest);
   const testsAndTrace = emitTestAndTraceArtifacts(manifest, {
     sqlDdl,
@@ -42,6 +48,7 @@ export function emitCodeBundle(
     ir,
     plan,
     conformance,
+    sourceTree,
     symbolIndex: testsAndTrace.symbolIndex,
     sequenceDiagrams: testsAndTrace.sequenceDiagrams,
     artifacts: {
@@ -52,6 +59,8 @@ export function emitCodeBundle(
       csharpEndpoints: csharp.csharpEndpoints,
       csharpScaffolding: csharp.csharpScaffolding,
       csharpCustomExtensions: csharp.csharpCustomExtensions,
+      elsaDefinitionsJson: elsa.elsaDefinitionsJson,
+      elsaActivitiesCs: elsa.elsaActivitiesCs,
       openApiJson: frontend.openApiJson,
       typescriptModels: frontend.typescriptModels,
       typescriptClient: frontend.typescriptClient,

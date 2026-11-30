@@ -139,9 +139,20 @@ export interface RuleDef {
 export type FlowOperatorKind =
   | 'start'
   | 'variable'
+  | 'transform'
   | 'condition'
-  | 'execution'
+  | 'switch'
+  | 'forEach'
+  | 'while'
+  | 'parallel'
+  | 'merge'
+  | 'delay'
+  | 'subflow'
   | 'validation'
+  | 'execution'
+  | 'stateTransition'
+  | 'notification'
+  | 'tryCatch'
   | 'end';
 
 export interface FlowNodeConfig {
@@ -154,6 +165,19 @@ export interface FlowNodeConfig {
   leftOperand?: string;
   operator?: '==' | '!=' | '>' | '>=' | '<' | '<=' | 'contains' | 'isEmpty';
   rightOperand?: string;
+  switchCases?: string[];
+  collectionExpression?: string;
+  itemVarName?: string;
+  loopCondition?: string;
+  maxIterations?: number;
+  delayMs?: number;
+  subflowId?: string;
+  workflowId?: string;
+  triggerId?: string;
+  notificationChannel?: 'email' | 'webhook' | 'in-app';
+  recipientExpression?: string;
+  retryCount?: number;
+  transformMapping?: Record<string, string>;
   executionKind?: 'save' | 'query' | 'call-feature' | 'external-api' | 'background' | 'compute';
   target?: string;
   assignResultTo?: string;
@@ -177,7 +201,8 @@ export interface FlowEdgeDef {
   id: string;
   fromNodeId: string;
   toNodeId: string;
-  branch?: 'default' | 'true' | 'false';
+  branch?: 'default' | 'true' | 'false' | 'case' | 'loop' | 'done' | 'catch' | 'parallel';
+  caseValue?: string;
   label?: string;
 }
 
@@ -220,6 +245,31 @@ export interface ArchitectureProfile {
   persistenceProvider: string;
   integrationStyles: string[];
   enabledCapabilities: string[];
+}
+
+export type FileOwnership = 'generated' | 'custom-owned' | 'scaffold' | 'report';
+
+export interface SourceTreeEntry {
+  path: string;
+  layer: string;
+  ownership: FileOwnership;
+  description: string;
+}
+
+export type OperatorCategory = 'Control Flow' | 'Data Operations' | 'Business Operations' | 'Error Handling';
+
+export interface OperatorMetadata {
+  kind: FlowOperatorKind;
+  category: OperatorCategory;
+  title: string;
+  description: string;
+  accentColor: string;
+  defaultLabel: string;
+  inputPorts: string[];
+  outputPorts: Array<{ id: string; label: string; branch: NonNullable<FlowEdgeDef['branch']> }>;
+  elsaActivityType: string;
+  csharpPattern: string;
+  defaultConfig: FlowNodeConfig;
 }
 
 export interface FixtureRecord {

@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
   artifactDownload,
+  exportJobZip,
+  exportProjectZip,
   getCodegenBundle,
   listProjectJobs,
+  triggerBlobDownload,
   triggerGenerationJob,
 } from '../session-api';
 import { GenerationExplorer } from '../GenerationExplorer';
@@ -28,11 +31,14 @@ type CodeTab =
   | 'csharp-api'
   | 'csharp-scaffolding'
   | 'csharp-extensions'
+  | 'elsa-json'
+  | 'elsa-cs'
   | 'openapi'
   | 'ts-models'
   | 'ts-client'
   | 'refine'
   | 'react-pages'
+  | 'source-tree'
   | 'plan'
   | 'jobs';
 
@@ -44,6 +50,7 @@ export function CodegenDatabaseView({ session, bundle, onSignOut, initialTab }: 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [generating, setGenerating] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [jobMessage, setJobMessage] = useState('');
 
   useEffect(() => {
@@ -75,7 +82,7 @@ export function CodegenDatabaseView({ session, bundle, onSignOut, initialTab }: 
   }, [bundle, session.token]);
 
   if (!bundle) {
-    return <div className="surface">Select a project from Overview to inspect generated SQL, C#, TypeScript, and build plans.</div>;
+    return <div className="surface">Select a project from Overview to inspect generated SQL, C#, Elsa Workflows, TypeScript, and export ZIP packages.</div>;
   }
 
   async function handleRunGeneration() {
@@ -100,15 +107,37 @@ export function CodegenDatabaseView({ session, bundle, onSignOut, initialTab }: 
     }
   }
 
+  async function handleExportProjectZip() {
+    if (!bundle || exporting) return;
+    setExporting(true);
+    setError('');
+    setJobMessage('');
+    try {
+      const blob = await exportProjectZip(session.token, bundle.project.id);
+      triggerBlobDownload(blob, `${bundle.project.id}-standalone-app.zip`);
+      setJobMessage(`Downloaded ${bundle.project.id}-standalone-app.zip (.NET 9 + Elsa 3.x + React + Vite + SQL + Docker).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function handleExportJobZip(jobId: string) {
+    if (!bundle) return;
+    setError('');
+    try {
+      const blob = await exportJobZip(session.token, jobId);
+      triggerBlobDownload(blob, `${bundle.project.id}-${jobId.slice(0, 8)}-standalone-app.zip`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
   async function handleDownloadArtifact(jobId: string, artifactId: string, relPath: string) {
     try {
       const blob = await artifactDownload(session.token, jobId, artifactId);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = relPath.split('/').pop() || 'artifact';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      triggerBlobDownload(blob, relPath.split('/').pop() || 'artifact');
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -123,11 +152,14 @@ export function CodegenDatabaseView({ session, bundle, onSignOut, initialTab }: 
         'csharp-api': codegen.artifacts.csharpEndpoints,
         'csharp-scaffolding': codegen.artifacts.csharpScaffolding,
         'csharp-extensions': codegen.artifacts.csharpCustomExtensions,
+        'elsa-json': codegen.artifacts.elsaDefinitionsJson,
+        'elsa-cs': codegen.artifacts.elsaActivitiesCs,
         openapi: codegen.artifacts.openApiJson,
         'ts-models': codegen.artifacts.typescriptModels,
         'ts-client': codegen.artifacts.typescriptClient,
         refine: codegen.artifacts.refineResources,
         'react-pages': codegen.artifacts.reactPages,
+        'source-tree': '',
         plan: codegen.artifacts.generationPlanJson,
         jobs: '',
       }[tab] ?? codegen.artifacts.sqlDdl
@@ -154,11 +186,16 @@ export function CodegenDatabaseView({ session, bundle, onSignOut, initialTab }: 
             )}
           </div>
         </div>
-        {canEdit && (
-          <button disabled={generating} onClick={handleRunGeneration}>
-            {generating ? 'Generating...' : 'Run Generation Job'}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="secondary" disabled={exporting} onClick={handleExportProjectZip}>
+            {exporting ? 'Packaging...' : 'Export Standalone App (.zip)'}
           </button>
-        )}
+          {canEdit && (
+            <button disabled={generating} onClick={handleRunGeneration}>
+              {generating ? 'Generating...' : 'Run Generation Job'}
+            </button>
+          )}
+        </div>
       </div>
 
       {error && <p role="alert" className="error-text">{error}</p>}
@@ -170,7 +207,9 @@ export function CodegenDatabaseView({ session, bundle, onSignOut, initialTab }: 
           <button className={tab === 'seed' ? 'active' : ''} onClick={() => setTab('seed')}>Seed SQL</button>
           <button className={tab === 'csharp-models' ? 'active' : ''} onClick={() => setTab('csharp-models')}>C# Domain</button>
           <button className={tab === 'csharp-db' ? 'active' : ''} onClick={() => setTab('csharp-db')}>EF DbContext</button>
-          <button className={tab === 'csharp-api' ? 'active' : ''} onClick={() => setTab('csharp-api')}>Minimal API & Workflow</button>
+          <button className={tab === 'csharp-api' ? 'active' : ''} onClick={() => setTab('csharp-api')}>Minimal API & Flow</button>
+          <button className={tab === 'elsa-json' ? 'active' : ''} onClick={() => setTab('elsa-json')}>Elsa 3.x JSON</button>
+          <button className={tab === 'elsa-cs' ? 'active' : ''} onClick={() => setTab('elsa-cs')}>Elsa Activities</button>
           <button className={tab === 'csharp-scaffolding' ? 'active' : ''} onClick={() => setTab('csharp-scaffolding')}>CleanArch .slnx</button>
           <button className={tab === 'csharp-extensions' ? 'active' : ''} onClick={() => setTab('csharp-extensions')}>Custom Extensions</button>
           <button className={tab === 'openapi' ? 'active' : ''} onClick={() => setTab('openapi')}>OpenAPI 3.0</button>
@@ -178,6 +217,7 @@ export function CodegenDatabaseView({ session, bundle, onSignOut, initialTab }: 
           <button className={tab === 'ts-client' ? 'active' : ''} onClick={() => setTab('ts-client')}>TS API Client</button>
           <button className={tab === 'refine' ? 'active' : ''} onClick={() => setTab('refine')}>Refine Resources</button>
           <button className={tab === 'react-pages' ? 'active' : ''} onClick={() => setTab('react-pages')}>React CRUD Pages</button>
+          <button className={tab === 'source-tree' ? 'active' : ''} onClick={() => setTab('source-tree')}>Source Tree ({codegen?.sourceTree.length ?? 0})</button>
           <button className={tab === 'plan' ? 'active' : ''} onClick={() => setTab('plan')}>Plan & Conformance</button>
           <button className={tab === 'jobs' ? 'active' : ''} onClick={() => setTab('jobs')}>Jobs ({jobs.length})</button>
         </div>
@@ -185,6 +225,44 @@ export function CodegenDatabaseView({ session, bundle, onSignOut, initialTab }: 
 
       {loading ? (
         <div className="surface">Compiling artifacts...</div>
+      ) : tab === 'source-tree' && codegen ? (
+        <section className="surface">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 16 }}>Standalone Export Source Tree ({codegen.profile.id}@{codegen.profile.version})</h2>
+              <div className="meta-line">
+                <span>{codegen.profile.deploymentTopology}</span>
+                <span aria-hidden="true">·</span>
+                <span>{codegen.profile.applicationArchitecture}</span>
+                <span aria-hidden="true">·</span>
+                <span>{codegen.profile.codeOrganization}</span>
+              </div>
+            </div>
+            <button className="secondary" disabled={exporting} onClick={handleExportProjectZip}>
+              {exporting ? 'Packaging...' : 'Download .zip'}
+            </button>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Relative File Path</th>
+                <th>Layer</th>
+                <th>Ownership</th>
+                <th>Description</th>
+              </tr>
+            </thead>
+            <tbody>
+              {codegen.sourceTree.map((entry) => (
+                <tr key={entry.path}>
+                  <td className="mono">{entry.path}</td>
+                  <td className="mono">{entry.layer}</td>
+                  <td className={`ownership-text ownership-${entry.ownership}`}>{entry.ownership}</td>
+                  <td>{entry.description}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
       ) : tab === 'plan' && codegen ? (
         <div className="grid-2">
           <section className="surface">
@@ -265,7 +343,14 @@ export function CodegenDatabaseView({ session, bundle, onSignOut, initialTab }: 
                       <td className="status-pass">{j.status}</td>
                       <td className="num-col">{j.artifactRefs.length}</td>
                       <td className="mono">{j.manifestSha256.slice(0, 16)}...</td>
-                      <td>
+                      <td style={{ display: 'flex', gap: 6 }}>
+                        <button
+                          className="secondary"
+                          style={{ padding: '4px 10px' }}
+                          onClick={() => handleExportJobZip(j.id)}
+                        >
+                          Export .zip
+                        </button>
                         {j.artifactRefs[0] && (
                           <button
                             className="secondary"

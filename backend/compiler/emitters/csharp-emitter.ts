@@ -147,6 +147,17 @@ export function emitCsharpArtifacts(manifest: BusinessManifest, profile: Archite
         lines.push(`${indent}var ${vn} = ${formatCsExpr(cfg.expression)};`);
         const edge = flow.edges.find((e) => e.fromNodeId === node.id);
         emitNode(edge?.toNodeId, indent, nextSeen);
+      } else if (node.kind === 'transform') {
+        const vn = cfg.varName || 'mappedDto';
+        lines.push(`${indent}// Transform: ${node.label}`);
+        lines.push(`${indent}var ${vn} = new Dictionary<string, object?>`);
+        lines.push(`${indent}{`);
+        for (const [k, v] of Object.entries(cfg.transformMapping ?? {})) {
+          lines.push(`${indent}    ["${k}"] = ${formatCsExpr(v)},`);
+        }
+        lines.push(`${indent}};`);
+        const edge = flow.edges.find((e) => e.fromNodeId === node.id);
+        emitNode(edge?.toNodeId, indent, nextSeen);
       } else if (node.kind === 'validation') {
         const ruleCode = cfg.errorCode || 'VALIDATION_FAILED';
         const ruleMsg = (cfg.errorMessage || `Rule ${cfg.ruleId || ''} failed`).replace(/"/g, '\\"');
@@ -176,14 +187,102 @@ export function emitCsharpArtifacts(manifest: BusinessManifest, profile: Archite
         lines.push(`${indent}{`);
         emitNode(falseEdge?.toNodeId, indent + '    ', nextSeen);
         lines.push(`${indent}}`);
+      } else if (node.kind === 'switch') {
+        const switchVar = formatCsExpr(cfg.leftOperand || 'input');
+        const caseEdges = flow.edges.filter((e) => e.fromNodeId === node.id && e.branch === 'case');
+        const defaultEdge = flow.edges.find((e) => e.fromNodeId === node.id && (!e.branch || e.branch === 'default'));
+        lines.push(`${indent}// Switch: ${node.label}`);
+        lines.push(`${indent}switch (Convert.ToString(${switchVar}))`);
+        lines.push(`${indent}{`);
+        for (const ce of caseEdges) {
+          lines.push(`${indent}    case "${(ce.caseValue || ce.label || 'Case').replace(/"/g, '\\"')}":`);
+          emitNode(ce.toNodeId, indent + '        ', nextSeen);
+          lines.push(`${indent}        break;`);
+        }
+        lines.push(`${indent}    default:`);
+        emitNode(defaultEdge?.toNodeId, indent + '        ', nextSeen);
+        lines.push(`${indent}        break;`);
+        lines.push(`${indent}}`);
+      } else if (node.kind === 'forEach') {
+        const itemVar = cfg.itemVarName || 'item';
+        const coll = formatCsExpr(cfg.collectionExpression || 'input.items');
+        const loopEdge = flow.edges.find((e) => e.fromNodeId === node.id && e.branch === 'loop');
+        const doneEdge = flow.edges.find((e) => e.fromNodeId === node.id && (e.branch === 'done' || e.branch === 'default'));
+        lines.push(`${indent}// ForEach: ${node.label}`);
+        lines.push(`${indent}if (${coll} is System.Collections.IEnumerable _col_${toSnake(node.id)})`);
+        lines.push(`${indent}{`);
+        lines.push(`${indent}    foreach (var ${itemVar} in _col_${toSnake(node.id)})`);
+        lines.push(`${indent}    {`);
+        emitNode(loopEdge?.toNodeId, indent + '        ', nextSeen);
+        lines.push(`${indent}    }`);
+        lines.push(`${indent}}`);
+        emitNode(doneEdge?.toNodeId, indent, nextSeen);
+      } else if (node.kind === 'while') {
+        const left = cfg.leftOperand || 'counter';
+        const op = cfg.operator || '<';
+        const right = formatCsExpr(cfg.rightOperand || '3');
+        const loopEdge = flow.edges.find((e) => e.fromNodeId === node.id && e.branch === 'loop');
+        const doneEdge = flow.edges.find((e) => e.fromNodeId === node.id && (e.branch === 'done' || e.branch === 'default'));
+        lines.push(`${indent}// While: ${node.label}`);
+        lines.push(`${indent}var _iter_${toSnake(node.id)} = 0;`);
+        lines.push(`${indent}while (_iter_${toSnake(node.id)}++ < ${cfg.maxIterations ?? 10} && Convert.ToDecimal(${left}) ${op} ${right})`);
+        lines.push(`${indent}{`);
+        emitNode(loopEdge?.toNodeId, indent + '    ', nextSeen);
+        lines.push(`${indent}}`);
+        emitNode(doneEdge?.toNodeId, indent, nextSeen);
+      } else if (node.kind === 'parallel' || node.kind === 'merge') {
+        lines.push(`${indent}// ${node.kind === 'parallel' ? 'Parallel Fork' : 'Merge'}: ${node.label}`);
+        const edge = flow.edges.find((e) => e.fromNodeId === node.id && (!e.branch || e.branch === 'default')) ??
+          flow.edges.find((e) => e.fromNodeId === node.id);
+        emitNode(edge?.toNodeId, indent, nextSeen);
+      } else if (node.kind === 'delay') {
+        lines.push(`${indent}// Delay: ${node.label}`);
+        lines.push(`${indent}await Task.Delay(TimeSpan.FromMilliseconds(${cfg.delayMs ?? 1000}), ct);`);
+        const edge = flow.edges.find((e) => e.fromNodeId === node.id);
+        emitNode(edge?.toNodeId, indent, nextSeen);
+      } else if (node.kind === 'subflow') {
+        const assign = cfg.assignResultTo ? `var ${cfg.assignResultTo} = ` : '';
+        lines.push(`${indent}// Subflow: ${node.label}`);
+        lines.push(`${indent}${assign}await ExecuteStepAsync("subflow", "${cfg.subflowId || ''}", input, ct);`);
+        const edge = flow.edges.find((e) => e.fromNodeId === node.id);
+        emitNode(edge?.toNodeId, indent, nextSeen);
+      } else if (node.kind === 'stateTransition') {
+        const assign = cfg.assignResultTo ? `var ${cfg.assignResultTo} = ` : '';
+        lines.push(`${indent}// StateTransition: ${node.label} (Workflow: ${cfg.workflowId || 'default'}, Trigger: ${cfg.triggerId || ''})`);
+        lines.push(`${indent}${assign}await ExecuteStepAsync("stateTransition", "${cfg.workflowId || ''}:${cfg.triggerId || ''}", input, ct);`);
+        const edge = flow.edges.find((e) => e.fromNodeId === node.id);
+        emitNode(edge?.toNodeId, indent, nextSeen);
+      } else if (node.kind === 'notification') {
+        const ch = cfg.notificationChannel || 'email';
+        lines.push(`${indent}// Notification [${ch}]: ${node.label}`);
+        lines.push(`${indent}await ExecuteStepAsync("notify:${ch}", Convert.ToString(${formatCsExpr(cfg.recipientExpression)}) ?? "", input, ct);`);
+        const edge = flow.edges.find((e) => e.fromNodeId === node.id);
+        emitNode(edge?.toNodeId, indent, nextSeen);
+      } else if (node.kind === 'tryCatch') {
+        const tryEdge = flow.edges.find((e) => e.fromNodeId === node.id && (!e.branch || e.branch === 'default'));
+        const catchEdge = flow.edges.find((e) => e.fromNodeId === node.id && e.branch === 'catch');
+        lines.push(`${indent}// Try/Catch: ${node.label}`);
+        lines.push(`${indent}try`);
+        lines.push(`${indent}{`);
+        emitNode(tryEdge?.toNodeId, indent + '    ', nextSeen);
+        lines.push(`${indent}}`);
+        lines.push(`${indent}catch (Exception ex)`);
+        lines.push(`${indent}{`);
+        lines.push(`${indent}    input["lastError"] = ex.Message;`);
+        if (catchEdge) {
+          emitNode(catchEdge.toNodeId, indent + '    ', nextSeen);
+        } else {
+          lines.push(`${indent}    return Results.Problem(ex.Message, statusCode: 500);`);
+        }
+        lines.push(`${indent}}`);
       } else if (node.kind === 'execution') {
         const ek = cfg.executionKind || 'save';
         const tgt = cfg.target || flow.entityId || 'Entity';
         const assign = cfg.assignResultTo ? `var ${cfg.assignResultTo} = ` : '';
         lines.push(`${indent}// Execution [${ek}]: ${node.label}`);
         if (ek === 'save') lines.push(`${indent}${assign}await _db.SaveChangesAsync(ct); // Persist ${tgt}`);
-        else if (ek === 'external-api') lines.push(`${indent}${assign}await _externalClient.CallAsync("${tgt}", input, ct);`);
-        else if (ek === 'background') lines.push(`${indent}${assign}await _outbox.EnqueueAsync("${tgt}", input, ct);`);
+        else if (ek === 'external-api') lines.push(`${indent}${assign}await ExecuteStepAsync("external-api", "${tgt}", input, ct);`);
+        else if (ek === 'background') lines.push(`${indent}${assign}await ExecuteStepAsync("background", "${tgt}", input, ct);`);
         else if (ek === 'query') lines.push(`${indent}${assign}await _db.Set<${tgt}>().ToListAsync(ct);`);
         else lines.push(`${indent}${assign}await ExecuteStepAsync("${ek}", "${tgt}", input, ct);`);
         const edge = flow.edges.find((e) => e.fromNodeId === node.id);
@@ -219,7 +318,7 @@ export function emitCsharpArtifacts(manifest: BusinessManifest, profile: Archite
   // Clean Architecture Scaffolding & OSS-Normalized Dependencies (BE-01)
   const csharpScaffolding = [
     `<!-- <auto-generated> CleanArchitecture Solution Layout (${profile.id}@${profile.version}) -->`,
-    `<!-- Normalized Dependencies: Mapster (MIT), FluentValidation (Apache-2.0), Stateless (Apache-2.0), Npgsql.EF (PostgreSQL) -->`,
+    `<!-- Normalized Dependencies: Mapster (MIT), FluentValidation (Apache-2.0), Stateless (Apache-2.0), Elsa (MIT), Npgsql.EF (PostgreSQL) -->`,
     `<!-- Excluded Commercial/RPL Dependencies: AutoMapper >= 15, MediatR >= 13 -->`,
     `<Solution>`,
     `  <Project Path="src/${prefix}.Domain/${prefix}.Domain.csproj" />`,
@@ -234,6 +333,7 @@ export function emitCsharpArtifacts(manifest: BusinessManifest, profile: Archite
     `  <PackageReference Include="Mapster" Version="7.4.0" />`,
     `  <PackageReference Include="FluentValidation" Version="11.11.0" />`,
     `  <PackageReference Include="Stateless" Version="5.17.0" />`,
+    `  <PackageReference Include="Elsa" Version="3.3.0" />`,
     `  <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="9.3.0" />`,
     `</ItemGroup>`,
   ].join('\n');
@@ -261,5 +361,81 @@ export function emitCsharpArtifacts(manifest: BusinessManifest, profile: Archite
     csharpEndpoints: csApi.join('\n'),
     csharpScaffolding,
     csharpCustomExtensions: customExtLines.join('\n'),
+  };
+}
+
+export function emitRunnableCsharpProjectFiles(
+  manifest: BusinessManifest,
+  profile: ArchitectureProfile,
+  databaseProvider: string
+): Record<string, string> {
+  const slug = manifest.project;
+  const prefix = toPascal(slug);
+  const efPkg =
+    databaseProvider === 'SqlServer'
+      ? 'Microsoft.EntityFrameworkCore.SqlServer'
+      : databaseProvider === 'SQLite'
+      ? 'Microsoft.EntityFrameworkCore.Sqlite'
+      : 'Npgsql.EntityFrameworkCore.PostgreSQL';
+  const useDbMethod =
+    databaseProvider === 'SqlServer'
+      ? 'UseSqlServer'
+      : databaseProvider === 'SQLite'
+      ? 'UseSqlite'
+      : 'UseNpgsql';
+
+  const flowRegistrations = (manifest.flows ?? [])
+    .map((f) => `builder.Services.AddScoped<${toPascal(f.name)}FlowHandler>();`)
+    .join('\n');
+
+  const programCs = [
+    `// <auto-generated> BusinessForge Standalone Host (${profile.id}@${profile.version}) </auto-generated>`,
+    `using Microsoft.EntityFrameworkCore;`,
+    `using ${prefix}.Infrastructure.Persistence;`,
+    `using ${prefix}.Web.Endpoints;`,
+    '',
+    'var builder = WebApplication.CreateBuilder(args);',
+    'builder.Services.AddEndpointsApiExplorer();',
+    'builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));',
+    `var connStr = builder.Configuration.GetConnectionString("DefaultConnection") ?? "Host=localhost;Database=${slug};Username=postgres;Password=postgres";`,
+    `builder.Services.AddDbContext<${prefix}DbContext>(opts => opts.${useDbMethod}(connStr));`,
+    flowRegistrations || '// No visual flow handlers registered yet',
+    '',
+    'var app = builder.Build();',
+    'app.UseCors();',
+    'app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "' + prefix + '", architecture = "' + profile.applicationArchitecture + '" }));',
+    'app.MapGeneratedFeatures();',
+    'app.Run();',
+  ].join('\n');
+
+  const appSettings = JSON.stringify(
+    {
+      Logging: { LogLevel: { Default: 'Information', 'Microsoft.AspNetCore': 'Warning' } },
+      AllowedHosts: '*',
+      ConnectionStrings: {
+        DefaultConnection:
+          databaseProvider === 'SQLite'
+            ? `Data Source=${slug}.db`
+            : `Host=postgres;Port=5432;Database=${slug};Username=postgres;Password=postgres`,
+      },
+      BusinessForge: {
+        Project: slug,
+        Profile: `${profile.id}@${profile.version}`,
+        ElsaWorkflowsEnabled: true,
+      },
+    },
+    null,
+    2
+  );
+
+  return {
+    [`backend/Directory.Packages.props`]: `<Project>\n  <PropertyGroup>\n    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="9.0.0" />\n    <PackageVersion Include="${efPkg}" Version="9.0.0" />\n    <PackageVersion Include="FluentValidation" Version="11.11.0" />\n    <PackageVersion Include="Mapster" Version="7.4.0" />\n    <PackageVersion Include="Stateless" Version="5.17.0" />\n    <PackageVersion Include="Elsa" Version="3.3.0" />\n    <PackageVersion Include="NUnit" Version="4.2.2" />\n    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.0.0" />\n  </ItemGroup>\n</Project>\n`,
+    [`backend/src/${prefix}.Domain/${prefix}.Domain.csproj`]: `<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <TargetFramework>net9.0</TargetFramework>\n    <ImplicitUsings>enable</ImplicitUsings>\n    <Nullable>enable</Nullable>\n  </PropertyGroup>\n</Project>\n`,
+    [`backend/src/${prefix}.Application/${prefix}.Application.csproj`]: `<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <TargetFramework>net9.0</TargetFramework>\n    <ImplicitUsings>enable</ImplicitUsings>\n    <Nullable>enable</Nullable>\n  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include="..\\${prefix}.Domain\\${prefix}.Domain.csproj" />\n    <PackageReference Include="FluentValidation" />\n    <PackageReference Include="Mapster" />\n    <PackageReference Include="Stateless" />\n    <PackageReference Include="Elsa" />\n  </ItemGroup>\n</Project>\n`,
+    [`backend/src/${prefix}.Infrastructure/${prefix}.Infrastructure.csproj`]: `<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <TargetFramework>net9.0</TargetFramework>\n    <ImplicitUsings>enable</ImplicitUsings>\n    <Nullable>enable</Nullable>\n  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include="..\\${prefix}.Application\\${prefix}.Application.csproj" />\n    <PackageReference Include="${efPkg}" />\n  </ItemGroup>\n</Project>\n`,
+    [`backend/src/${prefix}.Web/${prefix}.Web.csproj`]: `<Project Sdk="Microsoft.NET.Sdk.Web">\n  <PropertyGroup>\n    <TargetFramework>net9.0</TargetFramework>\n    <ImplicitUsings>enable</ImplicitUsings>\n    <Nullable>enable</Nullable>\n  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include="..\\${prefix}.Application\\${prefix}.Application.csproj" />\n    <ProjectReference Include="..\\${prefix}.Infrastructure\\${prefix}.Infrastructure.csproj" />\n  </ItemGroup>\n</Project>\n`,
+    [`backend/src/${prefix}.Web/Program.cs`]: programCs,
+    [`backend/src/${prefix}.Web/appsettings.json`]: appSettings,
+    [`backend/tests/${prefix}.Application.Tests/${prefix}.Application.Tests.csproj`]: `<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <TargetFramework>net9.0</TargetFramework>\n    <IsPackable>false</IsPackable>\n  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include="..\\..\\src\\${prefix}.Web\\${prefix}.Web.csproj" />\n    <PackageReference Include="NUnit" />\n    <PackageReference Include="Testcontainers.PostgreSql" />\n  </ItemGroup>\n</Project>\n`,
   };
 }

@@ -299,6 +299,25 @@ function App() {
   return session ? <StudioWorkspace session={session} onSignOut={signOut} /> : <SignIn onLogin={setSession} />;
 }
 
+// Chromium emits benign ResizeObserver loop notifications when React Flow updates
+// viewport/container dimensions within a single frame during iframe resizes.
+if (typeof window !== 'undefined') {
+  window.addEventListener(
+    'error',
+    (event) => {
+      if (
+        typeof event.message === 'string' &&
+        (event.message.includes('ResizeObserver loop completed with undelivered notifications') ||
+          event.message.includes('ResizeObserver loop limit exceeded'))
+      ) {
+        event.stopImmediatePropagation();
+        event.preventDefault();
+      }
+    },
+    true
+  );
+}
+
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <App />

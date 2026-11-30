@@ -147,3 +147,185 @@ export function emitFrontendArtifacts(manifest: BusinessManifest) {
     reactPages: reactPageLines.join('\n'),
   };
 }
+
+export function emitRunnableFrontendFiles(manifest: BusinessManifest): Record<string, string> {
+  const slug = manifest.project;
+  const prefix = toPascal(slug);
+  const title = manifest.name || prefix;
+
+  const packageJson = JSON.stringify(
+    {
+      name: `${slug}-frontend`,
+      private: true,
+      version: '0.1.0',
+      type: 'module',
+      scripts: {
+        dev: 'vite --host 0.0.0.0 --port 3000',
+        build: 'tsc --noEmit && vite build',
+        preview: 'vite preview --host 0.0.0.0 --port 3000',
+      },
+      dependencies: {
+        react: '^19.1.0',
+        'react-dom': '^19.1.0',
+      },
+      devDependencies: {
+        '@types/react': '^19.1.0',
+        '@types/react-dom': '^19.1.0',
+        '@vitejs/plugin-react': '^4.4.1',
+        typescript: '^5.8.2',
+        vite: '^6.3.5',
+      },
+    },
+    null,
+    2
+  );
+
+  const indexHtml = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${title}</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+`;
+
+  const viteConfig = `import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    host: '0.0.0.0',
+    port: 3000,
+    proxy: {
+      '/api': 'http://localhost:5000',
+    },
+  },
+});
+`;
+
+  const tsconfig = JSON.stringify(
+    {
+      compilerOptions: {
+        target: 'ES2022',
+        lib: ['ES2022', 'DOM', 'DOM.Iterable'],
+        module: 'ESNext',
+        moduleResolution: 'Bundler',
+        jsx: 'react-jsx',
+        strict: true,
+        noEmit: true,
+        skipLibCheck: true,
+      },
+      include: ['src'],
+    },
+    null,
+    2
+  );
+
+  const mainTsx = `import React from 'react';
+import { createRoot } from 'react-dom/client';
+import App from './App';
+
+createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+);
+`;
+
+  const appTsx = `import React, { useMemo, useState } from 'react';
+import { ${prefix}ApiClient } from './generated/${slug}.client';
+import { ${slug}Resources } from './generated/${slug}.resources';
+
+export default function App() {
+  const client = useMemo(() => new ${prefix}ApiClient('', () => null), []);
+  const [activeResource, setActiveResource] = useState(${slug}Resources[0]?.name ?? '');
+  const [flowPayload, setFlowPayload] = useState('{\n  "amount": 1500\n}');
+  const [flowResult, setFlowResult] = useState<string>('');
+
+  const flows = ${JSON.stringify(
+    (manifest.flows ?? []).map((f) => ({ id: f.id, name: f.name, methodName: `run${toPascal(f.name)}Flow` })),
+    null,
+    2
+  )};
+
+  async function executeFlow(methodName: string) {
+    try {
+      const fn = (client as unknown as Record<string, (input: Record<string, unknown>) => Promise<unknown>>)[methodName];
+      if (!fn) return;
+      const res = await fn.call(client, JSON.parse(flowPayload));
+      setFlowResult(JSON.stringify(res, null, 2));
+    } catch (err) {
+      setFlowResult(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  return (
+    <div style={{ fontFamily: 'system-ui, sans-serif', maxWidth: 1080, margin: '0 auto', padding: 24 }}>
+      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: 16 }}>
+        <h1 style={{ margin: 0, fontSize: 22 }}>${title}</h1>
+        <span style={{ fontSize: 13, color: '#64748b' }}>Generated Standalone Application</span>
+      </header>
+      <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: 24, marginTop: 24 }}>
+        <nav style={{ display: 'grid', gap: 6, alignContent: 'start' }}>
+          {${slug}Resources.map((r) => (
+            <button
+              key={r.name}
+              onClick={() => setActiveResource(r.name)}
+              style={{
+                textAlign: 'left',
+                padding: '8px 12px',
+                borderRadius: 6,
+                border: '1px solid #cbd5e1',
+                background: activeResource === r.name ? '#eff6ff' : '#fff',
+                cursor: 'pointer',
+              }}
+            >
+              {r.meta.label}
+            </button>
+          ))}
+        </nav>
+        <main style={{ display: 'grid', gap: 20 }}>
+          <section style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 16 }}>
+            <h2 style={{ marginTop: 0, fontSize: 16 }}>Resource: {activeResource}</h2>
+            <p style={{ color: '#475569', fontSize: 13 }}>Connected to OpenAPI client generated from BusinessForge IR.</p>
+          </section>
+          {flows.length > 0 && (
+            <section style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 16 }}>
+              <h2 style={{ marginTop: 0, fontSize: 16 }}>Business Flows</h2>
+              <textarea
+                value={flowPayload}
+                onChange={(e) => setFlowPayload(e.target.value)}
+                style={{ width: '100%', minHeight: 90, fontFamily: 'monospace', padding: 8 }}
+              />
+              <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+                {flows.map((fl) => (
+                  <button key={fl.id} onClick={() => executeFlow(fl.methodName)} style={{ padding: '8px 14px', cursor: 'pointer' }}>
+                    Run {fl.name}
+                  </button>
+                ))}
+              </div>
+              {flowResult && <pre style={{ background: '#0f172a', color: '#e2e8f0', padding: 12, borderRadius: 6, marginTop: 12 }}>{flowResult}</pre>}
+            </section>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
+`;
+
+  return {
+    'frontend/package.json': packageJson,
+    'frontend/index.html': indexHtml,
+    'frontend/vite.config.ts': viteConfig,
+    'frontend/tsconfig.json': tsconfig,
+    'frontend/src/main.tsx': mainTsx,
+    'frontend/src/App.tsx': appTsx,
+  };
+}

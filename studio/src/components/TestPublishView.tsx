@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  exportProjectZip,
   getCodegenBundle,
   getProjectDiff,
   getPublicationPreview,
@@ -8,6 +9,7 @@ import {
   publishToMain,
   restoreRevision,
   runSimulation,
+  triggerBlobDownload,
 } from '../session-api';
 import type {
   DiffResponse,
@@ -41,6 +43,7 @@ export function TestPublishView({ session, bundle, onRefreshBundle }: TestPublis
   const [playwrightCode, setPlaywrightCode] = useState('');
   const [mcpTools, setMcpTools] = useState<Array<{ name: string; description: string }>>([]);
   const [loading, setLoading] = useState(false);
+  const [exportingZip, setExportingZip] = useState(false);
   const [error, setError] = useState('');
 
   // Interactive simulator state
@@ -189,6 +192,21 @@ export function TestPublishView({ session, bundle, onRefreshBundle }: TestPublis
     }
   }
 
+  async function handleExportZip() {
+    if (!bundle || exportingZip) return;
+    setExportingZip(true);
+    setError('');
+    try {
+      const blob = await exportProjectZip(session.token, bundle.project.id);
+      triggerBlobDownload(blob, `${bundle.project.id}-standalone-app.zip`);
+      setPublishMessage(`Exported standalone application archive: ${bundle.project.id}-standalone-app.zip`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setExportingZip(false);
+    }
+  }
+
   return (
     <div className="section-stack">
       <div className="page-header">
@@ -210,11 +228,16 @@ export function TestPublishView({ session, bundle, onRefreshBundle }: TestPublis
             )}
           </div>
         </div>
-        {canEdit && (
-          <button onClick={handlePublicationPreview}>
-            Run Release Quality Gate
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="secondary" disabled={exportingZip} onClick={handleExportZip}>
+            {exportingZip ? 'Packaging...' : 'Export Standalone App (.zip)'}
           </button>
-        )}
+          {canEdit && (
+            <button onClick={handlePublicationPreview}>
+              Run Release Quality Gate
+            </button>
+          )}
+        </div>
       </div>
 
       {error && <p role="alert" className="error-text">{error}</p>}

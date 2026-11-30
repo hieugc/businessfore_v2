@@ -51,6 +51,8 @@ export function buildJobArtifacts(
     { idSeed: '22222222-2222-2222-2222-22222222222d', kind: 'nunit-tests', relativePath: `backend/tests/${project.id}AcceptanceTests.g.cs`, text: bundle.artifacts.nunitTests },
     { idSeed: '22222222-2222-2222-2222-222222222232', kind: 'playwright-tests', relativePath: `frontend/tests/${project.id}.e2e.spec.ts`, text: bundle.artifacts.playwrightTests },
     { idSeed: '22222222-2222-2222-2222-222222222233', kind: 'integration-tests', relativePath: `backend/tests/${project.id}IntegrationTests.g.cs`, text: bundle.artifacts.integrationTests },
+    { idSeed: '22222222-2222-2222-2222-222222222234', kind: 'elsa-definitions', relativePath: `backend/workflows/${project.id}.elsa.json`, text: bundle.artifacts.elsaDefinitionsJson },
+    { idSeed: '22222222-2222-2222-2222-222222222235', kind: 'elsa-activities', relativePath: `backend/src/App.Application/Workflows/ElsaActivities.g.cs`, text: bundle.artifacts.elsaActivitiesCs },
   ];
 
   return items.map((item) => {

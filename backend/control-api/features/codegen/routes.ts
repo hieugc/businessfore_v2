@@ -2,7 +2,13 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { Router } from 'express';
 import { z } from 'zod';
-import { emitCodeBundle, sha256Hex } from '../../../compiler/index.ts';
+import {
+  buildSourceTreePreview,
+  emitCodeBundle,
+  exportStandaloneAppZip,
+  OPERATOR_REGISTRY,
+  sha256Hex,
+} from '../../../compiler/index.ts';
 import { AppError, GUID_PATTERN, SLUG_PATTERN } from '../../../shared/errors.ts';
 import { DEFAULT_PROFILE, toJobResponse, toProjectSummary } from '../../domain/models.ts';
 import type { AuthenticatedRequest, GenerationJobRecord } from '../../domain/models.ts';
@@ -23,8 +29,52 @@ function assertSlug(raw: unknown): string {
   return projectId;
 }
 
+function safeZipFilename(projectId: string): string {
+  const cleaned = projectId.replace(/[^a-zA-Z0-9_-]/g, '-');
+  return `${cleaned || 'application'}-standalone-app.zip`;
+}
+
 export function createCodegenRouter(store: SqliteWorkspaceStore, auth: AuthService): Router {
   const router = Router();
+
+  router.get('/api/compiler/operators', auth.requireAuth('Viewer'), (_req: AuthenticatedRequest, res) => {
+    res.json({ operators: OPERATOR_REGISTRY });
+  });
+
+  router.get('/api/projects/:projectId/source-tree', auth.requireAuth('Viewer'), (req: AuthenticatedRequest, res) => {
+    const projectId = assertSlug(req.params.projectId);
+    const project = store.getProject(req.auth!.workspaceId, projectId);
+    if (!project) {
+      res.status(404).end();
+      return;
+    }
+    const profile = store.profilesById.get(project.profileId) ?? DEFAULT_PROFILE;
+    const entries = buildSourceTreePreview(project.manifest, profile, project.settings);
+    res.json({
+      projectId: project.id,
+      profileId: `${profile.id}@${profile.version}`,
+      entries,
+    });
+  });
+
+  router.get('/api/projects/:projectId/export.zip', auth.requireAuth('Viewer'), async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const projectId = assertSlug(req.params.projectId);
+      const project = store.getProject(req.auth!.workspaceId, projectId);
+      if (!project) {
+        res.status(404).end();
+        return;
+      }
+      const profile = store.profilesById.get(project.profileId) ?? DEFAULT_PROFILE;
+      const fixtures = store.fixturesByProject.get(project.id) ?? null;
+      const zipBuffer = await exportStandaloneAppZip(project.manifest, project.settings, profile, fixtures);
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeZipFilename(project.id)}"`);
+      res.send(zipBuffer);
+    } catch (err) {
+      next(err);
+    }
+  });
 
   router.get('/api/projects/:projectId/codegen', auth.requireAuth('Viewer'), (req: AuthenticatedRequest, res) => {
     const projectId = assertSlug(req.params.projectId);
@@ -120,6 +170,36 @@ export function createCodegenRouter(store: SqliteWorkspaceStore, auth: AuthServi
       return;
     }
     res.json(toJobResponse(job));
+  });
+
+  router.get('/api/generation-jobs/:jobId/export.zip', auth.requireAuth('Viewer'), async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const jobId = String(req.params.jobId ?? '');
+      if (!GUID_PATTERN.test(jobId)) {
+        res.status(404).end();
+        return;
+      }
+      const job = store.getJobById(jobId, req.auth!.workspaceId);
+      if (!job) {
+        res.status(404).end();
+        return;
+      }
+      const project = store.getProject(req.auth!.workspaceId, job.projectId);
+      if (!project) {
+        res.status(404).end();
+        return;
+      }
+      const manifestArt = job.artifacts.find((a) => a.relativePath === 'manifest.json');
+      const manifest = manifestArt ? JSON.parse(manifestArt.content.toString('utf8')) : project.manifest;
+      const profile = store.profilesById.get(project.profileId) ?? DEFAULT_PROFILE;
+      const fixtures = store.fixturesByProject.get(project.id) ?? null;
+      const zipBuffer = await exportStandaloneAppZip(manifest, project.settings, profile, fixtures);
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeZipFilename(project.id)}"`);
+      res.send(zipBuffer);
+    } catch (err) {
+      next(err);
+    }
   });
 
   router.get(

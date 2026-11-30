@@ -3,8 +3,11 @@ import {
   createProject,
   createUser,
   deleteUser,
+  exportProjectZip,
+  getProjectSourceTree,
   listArchitectureProfiles,
   listUsers,
+  triggerBlobDownload,
   updateProjectProfile,
   updateProjectRepository,
   updateProjectSettings,
@@ -12,10 +15,12 @@ import {
 } from '../session-api';
 import type {
   ArchitectureProfile,
+  FileOwnership,
   ManifestBundle,
   Project,
   ProjectSettings,
   Session,
+  SourceTreeEntry,
   WorkspaceUser,
 } from '../session-api';
 
@@ -73,6 +78,10 @@ export function OverviewView({
   const [bindingMessage, setBindingMessage] = useState('');
   const [savingBinding, setSavingBinding] = useState(false);
 
+  const [sourceTree, setSourceTree] = useState<SourceTreeEntry[]>([]);
+  const [treeFilter, setTreeFilter] = useState<'all' | FileOwnership>('all');
+  const [exportingZip, setExportingZip] = useState(false);
+
   const [users, setUsers] = useState<WorkspaceUser[]>([]);
   const [usersError, setUsersError] = useState('');
   const [newUsername, setNewUsername] = useState('');
@@ -97,8 +106,17 @@ export function OverviewView({
       setRepoInput(bundle.repositorySlug);
       setSettingsMessage('');
       setBindingMessage('');
+      const ctrl = new AbortController();
+      getProjectSourceTree(session.token, bundle.project.id, ctrl.signal)
+        .then((res) => {
+          if (!ctrl.signal.aborted) setSourceTree(res.entries);
+        })
+        .catch(() => {});
+      return () => ctrl.abort();
+    } else {
+      setSourceTree([]);
     }
-  }, [bundle]);
+  }, [bundle, session.token]);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -225,7 +243,23 @@ export function OverviewView({
     }
   }
 
+  async function handleExportProjectZip() {
+    if (!bundle || exportingZip) return;
+    setExportingZip(true);
+    try {
+      const blob = await exportProjectZip(session.token, bundle.project.id);
+      triggerBlobDownload(blob, `${bundle.project.id}-standalone-app.zip`);
+      setBindingMessage(`Exported standalone application archive: ${bundle.project.id}-standalone-app.zip`);
+    } catch (err) {
+      setBindingMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setExportingZip(false);
+    }
+  }
+
   const manifest = bundle?.manifest;
+  const activeProfilePreview = profiles.find((p) => p.id === selectedProfileId) ?? bundle?.profile;
+  const filteredTree = sourceTree.filter((entry) => treeFilter === 'all' || entry.ownership === treeFilter);
 
   return (
     <div className="section-stack">
@@ -348,11 +382,35 @@ export function OverviewView({
               <button className="secondary" onClick={() => onOpenSection('codegen')}>
                 Inspect Generated Code
               </button>
+              <button className="secondary" disabled={exportingZip} onClick={handleExportProjectZip}>
+                {exportingZip ? 'Packaging...' : 'Export App (.zip)'}
+              </button>
               <button onClick={() => onOpenSection('tests')}>
                 Run Acceptance Suite
               </button>
             </div>
           </div>
+
+          {activeProfilePreview && (
+            <div className="arch-dimensions-grid">
+              <div>
+                <div className="kpi-label">Deployment Topology</div>
+                <div className="mono" style={{ fontWeight: 600 }}>{activeProfilePreview.deploymentTopology}</div>
+              </div>
+              <div>
+                <div className="kpi-label">Backend Architecture</div>
+                <div className="mono" style={{ fontWeight: 600 }}>{activeProfilePreview.applicationArchitecture}</div>
+              </div>
+              <div>
+                <div className="kpi-label">Code Organization</div>
+                <div className="mono" style={{ fontWeight: 600 }}>{activeProfilePreview.codeOrganization}</div>
+              </div>
+              <div>
+                <div className="kpi-label">Domain Modeling</div>
+                <div className="mono" style={{ fontWeight: 600 }}>{activeProfilePreview.domainModel}</div>
+              </div>
+            </div>
+          )}
 
           {canEdit && (
             <>
@@ -372,7 +430,7 @@ export function OverviewView({
                   <select value={selectedProfileId} onChange={(e) => setSelectedProfileId(e.target.value)}>
                     {(profiles.length ? profiles : [bundle.profile]).map((prof) => (
                       <option key={prof.id} value={prof.id}>
-                        {prof.id}@{prof.version} ({prof.applicationArchitecture})
+                        {prof.id}@{prof.version} ({prof.applicationArchitecture} · {prof.codeOrganization})
                       </option>
                     ))}
                   </select>
@@ -384,6 +442,56 @@ export function OverviewView({
                 </div>
               </form>
               {bindingMessage && <p className="success-text" style={{ marginTop: 8 }}>{bindingMessage}</p>}
+            </>
+          )}
+
+          {sourceTree.length > 0 && (
+            <>
+              <hr className="divider" />
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 10, flexWrap: 'wrap' }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 14 }}>Source Structure Preview ({filteredTree.length} files)</h3>
+                  <div className="meta-line">
+                    <span>Template layout & file ownership boundaries prior to export</span>
+                  </div>
+                </div>
+                <div className="segmented">
+                  <button type="button" className={treeFilter === 'all' ? 'active' : ''} onClick={() => setTreeFilter('all')}>
+                    All ({sourceTree.length})
+                  </button>
+                  <button type="button" className={treeFilter === 'generated' ? 'active' : ''} onClick={() => setTreeFilter('generated')}>
+                    Generated
+                  </button>
+                  <button type="button" className={treeFilter === 'custom-owned' ? 'active' : ''} onClick={() => setTreeFilter('custom-owned')}>
+                    Custom-Owned
+                  </button>
+                  <button type="button" className={treeFilter === 'scaffold' ? 'active' : ''} onClick={() => setTreeFilter('scaffold')}>
+                    Scaffold
+                  </button>
+                </div>
+              </div>
+              <div style={{ maxHeight: 260, overflowY: 'auto', border: '1px solid var(--border-hairline)', borderRadius: 8 }}>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Relative Path</th>
+                      <th>Layer</th>
+                      <th>Ownership</th>
+                      <th>Purpose</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredTree.map((entry) => (
+                      <tr key={entry.path}>
+                        <td className="mono" style={{ fontSize: 12 }}>{entry.path}</td>
+                        <td className="mono" style={{ fontSize: 12 }}>{entry.layer}</td>
+                        <td className={`ownership-text ownership-${entry.ownership}`}>{entry.ownership}</td>
+                        <td style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{entry.description}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </>
           )}
         </div>

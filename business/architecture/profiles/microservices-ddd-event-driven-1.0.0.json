@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "1.0",
+  "id": "microservices-ddd-event-driven",
+  "version": "1.0.0",
+  "deploymentTopology": "Microservices",
+  "applicationArchitecture": "CleanArchitecture",
+  "domainModel": "DDDTactical",
+  "codeOrganization": "VerticalSlice",
+  "apiPresentation": "MinimalApi",
+  "frontendPresentation": "ReactSPA",
+  "persistenceProvider": "EFCorePostgreSQL",
+  "integrationStyles": [
+    "REST",
+    "EventBus",
+    "Outbox"
+  ],
+  "enabledCapabilities": [
+    "backend",
+    "database",
+    "frontend",
+    "models",
+    "tests",
+    "workflows"
+  ]
+}
