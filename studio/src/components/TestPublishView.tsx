@@ -3,7 +3,10 @@ import {
   getCodegenBundle,
   getProjectDiff,
   getPublicationPreview,
+  listMcpTools,
   listRevisions,
+  publishToMain,
+  restoreRevision,
   runSimulation,
 } from '../session-api';
 import type {
@@ -18,15 +21,25 @@ import type {
 interface TestPublishViewProps {
   session: Session;
   bundle: ManifestBundle | null;
+  onRefreshBundle: () => void;
 }
 
-export function TestPublishView({ session, bundle }: TestPublishViewProps) {
+export function TestPublishView({ session, bundle, onRefreshBundle }: TestPublishViewProps) {
   const canEdit = ['admin', 'editor'].includes(session.role.toLowerCase());
   const [sim, setSim] = useState<SimulationResponse | null>(null);
   const [revisions, setRevisions] = useState<ProjectRevision[]>([]);
   const [diff, setDiff] = useState<DiffResponse | null>(null);
+  const [fromRevId, setFromRevId] = useState('');
+  const [toRevId, setToRevId] = useState('');
   const [pub, setPub] = useState<PublicationPreview | null>(null);
+  const [publishBusy, setPublishBusy] = useState(false);
+  const [publishMessage, setPublishMessage] = useState('');
+  const [migrationApproved, setMigrationApproved] = useState(false);
+  const [testProfile, setTestProfile] = useState<'nunit' | 'integration' | 'playwright'>('nunit');
   const [nunitCode, setNunitCode] = useState('');
+  const [integrationCode, setIntegrationCode] = useState('');
+  const [playwrightCode, setPlaywrightCode] = useState('');
+  const [mcpTools, setMcpTools] = useState<Array<{ name: string; description: string }>>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -42,6 +55,7 @@ export function TestPublishView({ session, bundle }: TestPublishViewProps) {
     setLoading(true);
     setError('');
     setPub(null);
+    setPublishMessage('');
 
     const rules = bundle.manifest.rules ?? [];
     setSelectedRuleId(rules[0]?.id ?? '');
@@ -56,13 +70,19 @@ export function TestPublishView({ session, bundle }: TestPublishViewProps) {
       listRevisions(session.token, bundle.project.id, ctrl.signal),
       getProjectDiff(session.token, bundle.project.id, undefined, undefined, ctrl.signal),
       getCodegenBundle(session.token, bundle.project.id, ctrl.signal),
+      listMcpTools(session.token, ctrl.signal),
     ])
-      .then(([simRes, revList, diffRes, cg]) => {
+      .then(([simRes, revList, diffRes, cg, mcp]) => {
         if (!ctrl.signal.aborted) {
           setSim(simRes);
           setRevisions(revList);
+          setFromRevId(diffRes.fromRevision.id);
+          setToRevId(diffRes.toRevision.id);
           setDiff(diffRes);
           setNunitCode(cg.artifacts.nunitTests);
+          setIntegrationCode(cg.artifacts.integrationTests);
+          setPlaywrightCode(cg.artifacts.playwrightTests);
+          setMcpTools(mcp.tools);
         }
       })
       .catch((err) => {
@@ -120,8 +140,50 @@ export function TestPublishView({ session, bundle }: TestPublishViewProps) {
   async function handlePublicationPreview() {
     if (!canEdit) return;
     setError('');
+    setPublishMessage('');
     try {
       setPub(await getPublicationPreview(session.token, bundle!.project.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function handlePublishFastForward() {
+    if (!canEdit || !pub || publishBusy) return;
+    setPublishBusy(true);
+    setError('');
+    setPublishMessage('');
+    try {
+      const res = await publishToMain(session.token, bundle!.project.id, pub.remoteMainSha, migrationApproved);
+      setPublishMessage(
+        `Fast-forward pushed ${res.entry.commitSha} to ${res.repositorySlug}@main (base ${res.entry.baseSha}).`
+      );
+      onRefreshBundle();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPublishBusy(false);
+    }
+  }
+
+  async function handleCompareRevisions(nextFrom: string, nextTo: string) {
+    setFromRevId(nextFrom);
+    setToRevId(nextTo);
+    setError('');
+    try {
+      setDiff(await getProjectDiff(session.token, bundle!.project.id, nextFrom, nextTo));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function handleRestoreRevision(revNumber: number) {
+    if (!canEdit) return;
+    setError('');
+    try {
+      await restoreRevision(session.token, bundle!.project.id, revNumber);
+      setPublishMessage(`Restored project snapshot from revision #${revNumber}.`);
+      onRefreshBundle();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -134,6 +196,8 @@ export function TestPublishView({ session, bundle }: TestPublishViewProps) {
           <h1>Test Engine, Revisions & Release Gate</h1>
           <div className="meta-line">
             <span>Project: {bundle.project.name}</span>
+            <span aria-hidden="true">·</span>
+            <span className="mono">main@{bundle.remoteMainSha}</span>
             <span aria-hidden="true">·</span>
             <span className="tabular">{revisions.length} revisions</span>
             {sim && (
@@ -154,16 +218,19 @@ export function TestPublishView({ session, bundle }: TestPublishViewProps) {
       </div>
 
       {error && <p role="alert" className="error-text">{error}</p>}
+      {publishMessage && <p role="status" className="success-text">{publishMessage}</p>}
 
       {pub && (
         <section className="surface">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
             <div>
               <h2 style={{ margin: 0, fontSize: 16 }}>
                 Publication Receipt ({pub.repositorySlug} → {pub.targetBranch})
               </h2>
               <div className="meta-line">
                 <span>Mode: {pub.publicationMode}</span>
+                <span aria-hidden="true">·</span>
+                <span className="mono">Remote main: {pub.remoteMainSha}</span>
                 <span aria-hidden="true">·</span>
                 <span className="mono">Candidate SHA: {pub.candidateSha}</span>
                 <span aria-hidden="true">·</span>
@@ -172,6 +239,24 @@ export function TestPublishView({ session, bundle }: TestPublishViewProps) {
                 </span>
               </div>
             </div>
+            {canEdit && (
+              <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                {diff?.overallSafety === 'Destructive' && (
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 500 }}>
+                    <input
+                      type="checkbox"
+                      style={{ width: 'auto' }}
+                      checked={migrationApproved}
+                      onChange={(e) => setMigrationApproved(e.target.checked)}
+                    />
+                    Approve Destructive Migration
+                  </label>
+                )}
+                <button disabled={!pub.readyToPublish || publishBusy} onClick={handlePublishFastForward}>
+                  {publishBusy ? 'Pushing main...' : 'Fast-Forward Push to main'}
+                </button>
+              </div>
+            )}
           </div>
           <table>
             <thead>
@@ -323,7 +408,7 @@ export function TestPublishView({ session, bundle }: TestPublishViewProps) {
 
           {diff && (
             <section className="surface">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
                 <div>
                   <h2 style={{ margin: 0, fontSize: 16 }}>Typed Revision Diff & Migration Safety Review</h2>
                   <div className="meta-line">
@@ -344,6 +429,34 @@ export function TestPublishView({ session, bundle }: TestPublishViewProps) {
                     </span>
                   </div>
                 </div>
+                {revisions.length > 1 && (
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <select
+                      aria-label="Compare from revision"
+                      value={fromRevId}
+                      onChange={(e) => handleCompareRevisions(e.target.value, toRevId)}
+                      style={{ width: 120 }}
+                    >
+                      {revisions.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          From #{r.revisionNumber}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Compare to revision"
+                      value={toRevId}
+                      onChange={(e) => handleCompareRevisions(fromRevId, e.target.value)}
+                      style={{ width: 120 }}
+                    >
+                      {revisions.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          To #{r.revisionNumber}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
 
               {diff.changes.length === 0 ? (
@@ -383,7 +496,7 @@ export function TestPublishView({ session, bundle }: TestPublishViewProps) {
 
           <div className="grid-2">
             <section className="surface">
-              <h2 style={{ margin: '0 0 12px', fontSize: 16 }}>Revision History</h2>
+              <h2 style={{ margin: '0 0 12px', fontSize: 16 }}>Revision History & Restore</h2>
               <table>
                 <thead>
                   <tr>
@@ -391,6 +504,7 @@ export function TestPublishView({ session, bundle }: TestPublishViewProps) {
                     <th>Summary</th>
                     <th>Author</th>
                     <th>Digest</th>
+                    <th style={{ textAlign: 'right' }}>Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -400,6 +514,17 @@ export function TestPublishView({ session, bundle }: TestPublishViewProps) {
                       <td>{r.summary}</td>
                       <td className="mono">{r.createdBy}</td>
                       <td className="mono">{r.digest.slice(0, 12)}</td>
+                      <td style={{ textAlign: 'right' }}>
+                        {canEdit && (
+                          <button
+                            className="secondary"
+                            style={{ padding: '3px 9px', fontSize: 12 }}
+                            onClick={() => handleRestoreRevision(r.revisionNumber)}
+                          >
+                            Restore
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -407,8 +532,79 @@ export function TestPublishView({ session, bundle }: TestPublishViewProps) {
             </section>
 
             <section className="surface">
-              <h2 style={{ margin: '0 0 12px', fontSize: 16 }}>Generated NUnit Acceptance Tests</h2>
-              <pre className="code-block" style={{ maxHeight: 280 }}>{nunitCode}</pre>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 8, flexWrap: 'wrap' }}>
+                <h2 style={{ margin: 0, fontSize: 16 }}>Generated Test Suite ({testProfile})</h2>
+                <div className="segmented">
+                  <button className={testProfile === 'nunit' ? 'active' : ''} onClick={() => setTestProfile('nunit')}>
+                    NUnit Domain
+                  </button>
+                  <button className={testProfile === 'integration' ? 'active' : ''} onClick={() => setTestProfile('integration')}>
+                    PG Testcontainers
+                  </button>
+                  <button className={testProfile === 'playwright' ? 'active' : ''} onClick={() => setTestProfile('playwright')}>
+                    Playwright E2E
+                  </button>
+                </div>
+              </div>
+              <pre className="code-block" style={{ maxHeight: 280 }}>
+                {testProfile === 'nunit'
+                  ? nunitCode
+                  : testProfile === 'integration'
+                  ? integrationCode
+                  : playwrightCode}
+              </pre>
+            </section>
+          </div>
+
+          <div className="grid-2">
+            <section className="surface">
+              <h2 style={{ margin: '0 0 10px', fontSize: 16 }}>GitHub Publication Audit History ({bundle.repositorySlug})</h2>
+              {bundle.publicationHistory.length === 0 ? (
+                <p style={{ margin: 0, color: 'var(--text-muted)' }}>
+                  No pushes yet. Remote main baseline is at <span className="mono">{bundle.remoteMainSha}</span>. Run Release Quality Gate above to push fast-forward.
+                </p>
+              ) : (
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Commit SHA</th>
+                      <th>Base SHA</th>
+                      <th>Author</th>
+                      <th>IR Digest</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bundle.publicationHistory.map((h) => (
+                      <tr key={h.generationId}>
+                        <td className="mono">{h.commitSha}</td>
+                        <td className="mono">{h.baseSha}</td>
+                        <td>{h.author}</td>
+                        <td className="mono">{h.irDigest.slice(0, 12)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </section>
+
+            <section className="surface">
+              <h2 style={{ margin: '0 0 10px', fontSize: 16 }}>MCP Tool Registry (Local & Studio Adapter)</h2>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Tool Name</th>
+                    <th>Description</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {mcpTools.map((t) => (
+                    <tr key={t.name}>
+                      <td className="mono">{t.name}</td>
+                      <td>{t.description}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </section>
           </div>
         </>

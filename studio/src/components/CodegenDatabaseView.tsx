@@ -17,6 +17,7 @@ interface CodegenDatabaseViewProps {
   session: Session;
   bundle: ManifestBundle | null;
   onSignOut: () => void;
+  initialTab?: string;
 }
 
 type CodeTab =
@@ -25,21 +26,29 @@ type CodeTab =
   | 'csharp-models'
   | 'csharp-db'
   | 'csharp-api'
+  | 'csharp-scaffolding'
+  | 'csharp-extensions'
   | 'openapi'
   | 'ts-models'
+  | 'ts-client'
   | 'refine'
+  | 'react-pages'
   | 'plan'
   | 'jobs';
 
-export function CodegenDatabaseView({ session, bundle, onSignOut }: CodegenDatabaseViewProps) {
+export function CodegenDatabaseView({ session, bundle, onSignOut, initialTab }: CodegenDatabaseViewProps) {
   const canEdit = ['admin', 'editor'].includes(session.role.toLowerCase());
-  const [tab, setTab] = useState<CodeTab>('sql');
+  const [tab, setTab] = useState<CodeTab>((initialTab as CodeTab) || 'sql');
   const [codegen, setCodegen] = useState<CodegenBundle | null>(null);
   const [jobs, setJobs] = useState<GenerationJob[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [generating, setGenerating] = useState(false);
   const [jobMessage, setJobMessage] = useState('');
+
+  useEffect(() => {
+    if (initialTab) setTab(initialTab as CodeTab);
+  }, [initialTab]);
 
   useEffect(() => {
     if (!bundle) return;
@@ -112,12 +121,16 @@ export function CodegenDatabaseView({ session, bundle, onSignOut }: CodegenDatab
         'csharp-models': codegen.artifacts.csharpModels,
         'csharp-db': codegen.artifacts.csharpDbContext,
         'csharp-api': codegen.artifacts.csharpEndpoints,
+        'csharp-scaffolding': codegen.artifacts.csharpScaffolding,
+        'csharp-extensions': codegen.artifacts.csharpCustomExtensions,
         openapi: codegen.artifacts.openApiJson,
         'ts-models': codegen.artifacts.typescriptModels,
+        'ts-client': codegen.artifacts.typescriptClient,
         refine: codegen.artifacts.refineResources,
+        'react-pages': codegen.artifacts.reactPages,
         plan: codegen.artifacts.generationPlanJson,
         jobs: '',
-      }[tab]
+      }[tab] ?? codegen.artifacts.sqlDdl
     : '';
 
   return (
@@ -158,10 +171,14 @@ export function CodegenDatabaseView({ session, bundle, onSignOut }: CodegenDatab
           <button className={tab === 'csharp-models' ? 'active' : ''} onClick={() => setTab('csharp-models')}>C# Domain</button>
           <button className={tab === 'csharp-db' ? 'active' : ''} onClick={() => setTab('csharp-db')}>EF DbContext</button>
           <button className={tab === 'csharp-api' ? 'active' : ''} onClick={() => setTab('csharp-api')}>Minimal API & Workflow</button>
+          <button className={tab === 'csharp-scaffolding' ? 'active' : ''} onClick={() => setTab('csharp-scaffolding')}>CleanArch .slnx</button>
+          <button className={tab === 'csharp-extensions' ? 'active' : ''} onClick={() => setTab('csharp-extensions')}>Custom Extensions</button>
           <button className={tab === 'openapi' ? 'active' : ''} onClick={() => setTab('openapi')}>OpenAPI 3.0</button>
-          <button className={tab === 'ts-models' ? 'active' : ''} onClick={() => setTab('ts-models')}>TypeScript Models</button>
+          <button className={tab === 'ts-models' ? 'active' : ''} onClick={() => setTab('ts-models')}>TS Models</button>
+          <button className={tab === 'ts-client' ? 'active' : ''} onClick={() => setTab('ts-client')}>TS API Client</button>
           <button className={tab === 'refine' ? 'active' : ''} onClick={() => setTab('refine')}>Refine Resources</button>
-          <button className={tab === 'plan' ? 'active' : ''} onClick={() => setTab('plan')}>GenerationPlan & Conformance</button>
+          <button className={tab === 'react-pages' ? 'active' : ''} onClick={() => setTab('react-pages')}>React CRUD Pages</button>
+          <button className={tab === 'plan' ? 'active' : ''} onClick={() => setTab('plan')}>Plan & Conformance</button>
           <button className={tab === 'jobs' ? 'active' : ''} onClick={() => setTab('jobs')}>Jobs ({jobs.length})</button>
         </div>
       </div>

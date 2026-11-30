@@ -1,13 +1,31 @@
-import React, { useState } from 'react';
-import type { ManifestBundle } from '../session-api';
+import React, { useEffect, useState } from 'react';
+import { getCodegenBundle } from '../session-api';
+import type { CodegenBundle, ManifestBundle, Session } from '../session-api';
 
 interface VisualizationViewProps {
+  session: Session;
   bundle: ManifestBundle | null;
-  onJumpToCodegen: () => void;
+  onJumpToCodegen: (artifactTab?: string) => void;
 }
 
-export function VisualizationView({ bundle, onJumpToCodegen }: VisualizationViewProps) {
+export function VisualizationView({ session, bundle, onJumpToCodegen }: VisualizationViewProps) {
   const [selectedEntity, setSelectedEntity] = useState<string | null>(null);
+  const [codegen, setCodegen] = useState<CodegenBundle | null>(null);
+  const [selectedFeatureId, setSelectedFeatureId] = useState<string>('');
+
+  useEffect(() => {
+    if (!bundle) return;
+    const ctrl = new AbortController();
+    getCodegenBundle(session.token, bundle.project.id, ctrl.signal)
+      .then((cg) => {
+        if (!ctrl.signal.aborted) {
+          setCodegen(cg);
+          setSelectedFeatureId(cg.sequenceDiagrams[0]?.featureId ?? '');
+        }
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [bundle, session.token]);
 
   if (!bundle) {
     return <div className="surface">Select a project from Overview to inspect its ERD, workflows, and execution graphs.</div>;
@@ -57,7 +75,7 @@ export function VisualizationView({ bundle, onJumpToCodegen }: VisualizationView
             <span className="tabular">{executionGraph.featureCount} execution graphs</span>
           </div>
         </div>
-        <button className="secondary" onClick={onJumpToCodegen}>
+        <button className="secondary" onClick={() => onJumpToCodegen()}>
           Open Generated Artifacts
         </button>
       </div>
@@ -236,7 +254,20 @@ export function VisualizationView({ bundle, onJumpToCodegen }: VisualizationView
 
       {/* EX Execution Graph & Resilience Analysis */}
       <section className="surface">
-        <h2 style={{ margin: '0 0 12px', fontSize: 16 }}>Execution Graph & Async Boundaries</h2>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 16 }}>Execution Graph, Cycle Validation & Async Boundaries</h2>
+            <div className="meta-line">
+              <span className={(executionGraph.cycleCount ?? 0) === 0 ? 'status-pass' : 'status-fail'}>
+                {(executionGraph.cycleCount ?? 0) === 0 ? 'DAG Acyclic (0 cycles)' : `${executionGraph.cycleCount} Dependency Cycles`}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="tabular">{executionGraph.reusableRegistryCount ?? 0} reusable features</span>
+              <span aria-hidden="true">·</span>
+              <span className="tabular">{executionGraph.asyncFeatureCount} async/outbox boundaries</span>
+            </div>
+          </div>
+        </div>
         {executionGraph.graphs.length === 0 ? (
           <p style={{ margin: 0, color: 'var(--text-muted)' }}>No feature execution graphs declared in this project.</p>
         ) : (
@@ -286,21 +317,105 @@ export function VisualizationView({ bundle, onJumpToCodegen }: VisualizationView
               </tr>
             </thead>
             <tbody>
-              {ir.traceability.map((tr) => (
-                <tr key={tr.featureId}>
-                  <td>
-                    <div className="mono">{tr.featureId}</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tr.apiEndpoint || tr.implementation}</div>
-                  </td>
-                  <td className="mono">{tr.rules.join(', ') || '-'}</td>
-                  <td>{tr.rolesAllowed.join(', ') || 'Inherits default'}</td>
-                  <td className="mono" style={{ fontSize: 11.5 }}>{tr.targets.join(' · ')}</td>
-                </tr>
-              ))}
+              {ir.traceability.map((tr) => {
+                const sym = codegen?.symbolIndex.find((s) => s.id === tr.featureId);
+                return (
+                  <tr key={tr.featureId}>
+                    <td>
+                      <div className="mono">{tr.featureId}</div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tr.apiEndpoint || tr.implementation}</div>
+                    </td>
+                    <td className="mono">{tr.rules.join(', ') || '-'}</td>
+                    <td>{tr.rolesAllowed.join(', ') || 'Inherits default'}</td>
+                    <td className="mono" style={{ fontSize: 11.5 }}>
+                      {sym
+                        ? sym.targets.map((tgt, idx) => (
+                            <button
+                              key={idx}
+                              className="secondary"
+                              style={{ padding: '2px 8px', fontSize: 11, marginRight: 6, marginBottom: 4 }}
+                              onClick={() => onJumpToCodegen(tgt.artifact)}
+                            >
+                              {tgt.file}:{tgt.line}
+                            </button>
+                          ))
+                        : tr.targets.join(' · ')}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
       </section>
+
+      {/* V-04 Sequence Diagram & V-01 Symbol Source Spans */}
+      {codegen && (
+        <div className="grid-2">
+          <section className="surface">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 8 }}>
+              <h2 style={{ margin: 0, fontSize: 16 }}>Sequence Diagram (Mermaid)</h2>
+              {codegen.sequenceDiagrams.length > 0 && (
+                <select
+                  aria-label="Sequence Feature"
+                  value={selectedFeatureId}
+                  onChange={(e) => setSelectedFeatureId(e.target.value)}
+                  style={{ width: 220 }}
+                >
+                  {codegen.sequenceDiagrams.map((sd) => (
+                    <option key={sd.featureId} value={sd.featureId}>
+                      {sd.featureId}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+            {codegen.sequenceDiagrams.length === 0 ? (
+              <p style={{ margin: 0, color: 'var(--text-muted)' }}>Add features to emit Mermaid sequence diagrams.</p>
+            ) : (
+              <pre className="code-block" style={{ maxHeight: 280 }}>
+                {codegen.sequenceDiagrams.find((s) => s.featureId === selectedFeatureId)?.mermaid ??
+                  codegen.sequenceDiagrams[0]?.mermaid}
+              </pre>
+            )}
+          </section>
+
+          <section className="surface">
+            <h2 style={{ margin: '0 0 10px', fontSize: 16 }}>Roslyn / TypeScript Symbol Source Spans</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>Symbol</th>
+                  <th>Kind</th>
+                  <th>Jump to Artifact</th>
+                </tr>
+              </thead>
+              <tbody>
+                {codegen.symbolIndex.map((sym) => (
+                  <tr key={`${sym.symbolKind}-${sym.id}`}>
+                    <td className="mono">{sym.id}</td>
+                    <td>{sym.symbolKind}</td>
+                    <td>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        {sym.targets.map((t, i) => (
+                          <button
+                            key={i}
+                            className="secondary"
+                            style={{ padding: '2px 8px', fontSize: 11 }}
+                            onClick={() => onJumpToCodegen(t.artifact)}
+                          >
+                            {t.artifact} L{t.line}
+                          </button>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

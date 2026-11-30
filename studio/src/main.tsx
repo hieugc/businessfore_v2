@@ -97,6 +97,7 @@ function SignIn({ onLogin }: { onLogin: (session: Session) => void }) {
 
 function StudioWorkspace({ session, onSignOut }: { session: Session; onSignOut: () => void }) {
   const [section, setSection] = useState<SectionId>('overview');
+  const [codegenTab, setCodegenTab] = useState<string | undefined>(undefined);
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState('');
   const [bundle, setBundle] = useState<ManifestBundle | null>(null);
@@ -243,12 +244,33 @@ function StudioWorkspace({ session, onSignOut }: { session: Session; onSignOut: 
             />
           )}
           {section === 'visuals' && (
-            <VisualizationView bundle={bundle} onJumpToCodegen={() => setSection('codegen')} />
+            <VisualizationView
+              session={session}
+              bundle={bundle}
+              onJumpToCodegen={(tab) => {
+                setCodegenTab(tab);
+                setSection('codegen');
+              }}
+            />
           )}
           {section === 'codegen' && (
-            <CodegenDatabaseView session={session} bundle={bundle} onSignOut={onSignOut} />
+            <CodegenDatabaseView
+              session={session}
+              bundle={bundle}
+              initialTab={codegenTab}
+              onSignOut={onSignOut}
+            />
           )}
-          {section === 'tests' && <TestPublishView session={session} bundle={bundle} />}
+          {section === 'tests' && (
+            <TestPublishView
+              session={session}
+              bundle={bundle}
+              onRefreshBundle={() => {
+                setRefreshTick((n) => n + 1);
+                setBundleTick((n) => n + 1);
+              }}
+            />
+          )}
         </main>
       </div>
     </div>

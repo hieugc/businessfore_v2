@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PATH = ROOT / 'tasks' / 'tasks.json'
+PATH = ROOT / 'tasks.json'
 VALID = ('TODO', 'IN_PROGRESS', 'BLOCKED', 'DONE')
 
 

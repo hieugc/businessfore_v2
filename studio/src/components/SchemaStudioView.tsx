@@ -56,6 +56,21 @@ export function SchemaStudioView({ session, bundle, onSaved }: SchemaStudioViewP
   const [newRuleCode, setNewRuleCode] = useState('');
   const [newRuleMsg, setNewRuleMsg] = useState('');
 
+  const [newTypeName, setNewTypeName] = useState('');
+  const [newTypeKind, setNewTypeKind] = useState<'enum' | 'constants' | 'recordStruct'>('enum');
+  const [newTypeValues, setNewTypeValues] = useState('');
+
+  const [newWfName, setNewWfName] = useState('');
+  const [newWfEntity, setNewWfEntity] = useState('');
+  const [newWfField, setNewWfField] = useState('Status');
+  const [newWfStates, setNewWfStates] = useState('Draft,Approved,Closed');
+
+  const [newRoleId, setNewRoleId] = useState('');
+  const [newGrantRole, setNewGrantRole] = useState('Editor');
+  const [newGrantFeature, setNewGrantFeature] = useState('');
+  const [newGrantAction, setNewGrantAction] = useState<'List' | 'Read' | 'Create' | 'Update' | 'Delete' | 'Execute'>('Execute');
+  const [newGrantScope, setNewGrantScope] = useState<'global' | 'workspace' | 'owner'>('workspace');
+
   useEffect(() => {
     if (!bundle) return;
     const clone = structuredClone(bundle.manifest);
@@ -69,6 +84,13 @@ export function SchemaStudioView({ session, bundle, onSaved }: SchemaStudioViewP
       setNewRelTo(clone.entities[Math.min(1, clone.entities.length - 1)].name);
       setNewFeatEntity(clone.entities[0].name);
       setNewRuleEntity(clone.entities[0].name);
+      setNewWfEntity(clone.entities[0].name);
+    }
+    if ((clone.roles ?? []).length > 0) {
+      setNewGrantRole(clone.roles![0].id);
+    }
+    if ((clone.features ?? []).length > 0) {
+      setNewGrantFeature(clone.features![0].id);
     }
   }, [bundle]);
 
@@ -212,6 +234,84 @@ export function SchemaStudioView({ session, bundle, onSaved }: SchemaStudioViewP
     setNewRuleId('');
     setNewRuleCode('');
     setNewRuleMsg('');
+  }
+
+  function addCustomType(e: React.FormEvent) {
+    e.preventDefault();
+    const clean = newTypeName.trim();
+    if (!clean) return;
+    const values = newTypeValues
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const nextType =
+      newTypeKind === 'recordStruct'
+        ? { name: clean, kind: newTypeKind, baseType: 'string' as const }
+        : { name: clean, kind: newTypeKind, values: values.length ? values : ['Pending', 'Active', 'Closed'] };
+    syncDraft({ ...draft!, types: [...(draft!.types ?? []), nextType] });
+    setNewTypeName('');
+    setNewTypeValues('');
+  }
+
+  function addWorkflow(e: React.FormEvent) {
+    e.preventDefault();
+    const clean = newWfName.trim();
+    if (!clean || !newWfEntity) return;
+    const stateIds = newWfStates
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (stateIds.length < 2) return;
+    const states = stateIds.map((id, idx) => ({ id, terminal: idx === stateIds.length - 1 }));
+    const transitions = stateIds.slice(0, -1).map((fromId, idx) => ({
+      id: `${clean}_${fromId}_to_${stateIds[idx + 1]}`,
+      fromStateId: fromId,
+      toStateId: stateIds[idx + 1],
+      triggerId: `${clean}.${stateIds[idx + 1]}`,
+    }));
+    syncDraft({
+      ...draft!,
+      workflows: [
+        ...(draft!.workflows ?? []),
+        {
+          id: `${newWfEntity.toLowerCase()}-${clean.toLowerCase()}`,
+          name: clean,
+          entityId: newWfEntity,
+          statusType: 'string',
+          stateField: newWfField.trim() || 'Status',
+          initialStateId: stateIds[0],
+          states,
+          transitions,
+        },
+      ],
+    });
+    setNewWfName('');
+  }
+
+  function addRole(e: React.FormEvent) {
+    e.preventDefault();
+    const clean = newRoleId.trim();
+    if (!clean) return;
+    syncDraft({ ...draft!, roles: [...(draft!.roles ?? []), { id: clean, parents: [] }] });
+    setNewRoleId('');
+    setNewGrantRole(clean);
+  }
+
+  function addGrant(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newGrantRole || !newGrantFeature.trim()) return;
+    syncDraft({
+      ...draft!,
+      grants: [
+        ...(draft!.grants ?? []),
+        {
+          roleId: newGrantRole,
+          featureId: newGrantFeature.trim(),
+          action: newGrantAction,
+          scopeKind: newGrantScope,
+        },
+      ],
+    });
   }
 
   const activeEntity = draft.entities[selectedEntityIdx];
@@ -406,6 +506,33 @@ export function SchemaStudioView({ session, bundle, onSaved }: SchemaStudioViewP
                     ))}
                   </tbody>
                 </table>
+              </>
+            )}
+
+            {canEdit && (
+              <>
+                <hr className="divider" />
+                <form onSubmit={addCustomType} className="form-row">
+                  <label>
+                    Type Name
+                    <input required pattern="[A-Za-z_][A-Za-z0-9_]*" placeholder="OrderStatus" value={newTypeName} onChange={(e) => setNewTypeName(e.target.value)} />
+                  </label>
+                  <label>
+                    Kind
+                    <select value={newTypeKind} onChange={(e) => setNewTypeKind(e.target.value as 'enum' | 'constants' | 'recordStruct')}>
+                      <option value="enum">enum</option>
+                      <option value="constants">constants</option>
+                      <option value="recordStruct">recordStruct</option>
+                    </select>
+                  </label>
+                  <label>
+                    Values (comma separated)
+                    <input placeholder="Draft,Confirmed,Shipped" value={newTypeValues} onChange={(e) => setNewTypeValues(e.target.value)} />
+                  </label>
+                  <div>
+                    <button className="secondary">Add Type</button>
+                  </div>
+                </form>
               </>
             )}
           </section>
@@ -697,6 +824,37 @@ export function SchemaStudioView({ session, bundle, onSaved }: SchemaStudioViewP
                 </div>
               ))
             )}
+
+            {canEdit && (
+              <>
+                <hr className="divider" />
+                <form onSubmit={addWorkflow} className="form-row">
+                  <label>
+                    Workflow Name
+                    <input required pattern="[A-Za-z_][A-Za-z0-9_]*" placeholder="OrderApproval" value={newWfName} onChange={(e) => setNewWfName(e.target.value)} />
+                  </label>
+                  <label>
+                    Entity
+                    <select value={newWfEntity} onChange={(e) => setNewWfEntity(e.target.value)}>
+                      {draft.entities.map((e) => (
+                        <option key={e.name} value={e.name}>{e.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    State Field
+                    <input required pattern="[A-Za-z_][A-Za-z0-9_]*" value={newWfField} onChange={(e) => setNewWfField(e.target.value)} />
+                  </label>
+                  <label>
+                    Ordered States (last is terminal)
+                    <input required value={newWfStates} onChange={(e) => setNewWfStates(e.target.value)} />
+                  </label>
+                  <div>
+                    <button className="secondary">Add Workflow</button>
+                  </div>
+                </form>
+              </>
+            )}
           </section>
         </div>
       )}
@@ -813,6 +971,21 @@ export function SchemaStudioView({ session, bundle, onSaved }: SchemaStudioViewP
                 )}
               </tbody>
             </table>
+
+            {canEdit && (
+              <>
+                <hr className="divider" />
+                <form onSubmit={addRole} className="form-row">
+                  <label>
+                    Role ID
+                    <input required pattern="[A-Za-z_][A-Za-z0-9_]*" placeholder="SalesManager" value={newRoleId} onChange={(e) => setNewRoleId(e.target.value)} />
+                  </label>
+                  <div>
+                    <button className="secondary">Add Role</button>
+                  </div>
+                </form>
+              </>
+            )}
           </section>
 
           <section className="surface">
@@ -843,6 +1016,48 @@ export function SchemaStudioView({ session, bundle, onSaved }: SchemaStudioViewP
                 )}
               </tbody>
             </table>
+
+            {canEdit && (
+              <>
+                <hr className="divider" />
+                <form onSubmit={addGrant} className="form-row">
+                  <label>
+                    Role
+                    <select value={newGrantRole} onChange={(e) => setNewGrantRole(e.target.value)}>
+                      {(draft.roles ?? [{ id: 'Editor' }, { id: 'Viewer' }]).map((r) => (
+                        <option key={r.id} value={r.id}>{r.id}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Feature ID
+                    <input required placeholder="CRM.LEAD.QUALIFY" value={newGrantFeature} onChange={(e) => setNewGrantFeature(e.target.value)} />
+                  </label>
+                  <label>
+                    Action
+                    <select value={newGrantAction} onChange={(e) => setNewGrantAction(e.target.value as 'List' | 'Read' | 'Create' | 'Update' | 'Delete' | 'Execute')}>
+                      <option value="List">List</option>
+                      <option value="Read">Read</option>
+                      <option value="Create">Create</option>
+                      <option value="Update">Update</option>
+                      <option value="Delete">Delete</option>
+                      <option value="Execute">Execute</option>
+                    </select>
+                  </label>
+                  <label>
+                    Scope
+                    <select value={newGrantScope} onChange={(e) => setNewGrantScope(e.target.value as 'global' | 'workspace' | 'owner')}>
+                      <option value="workspace">workspace</option>
+                      <option value="owner">owner</option>
+                      <option value="global">global</option>
+                    </select>
+                  </label>
+                  <div>
+                    <button className="secondary">Add Grant</button>
+                  </div>
+                </form>
+              </>
+            )}
           </section>
         </div>
       )}

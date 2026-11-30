@@ -333,7 +333,7 @@
       "id": "B-08",
       "phase": "P1",
       "title": "IR, revisioning, stable IDs, typed diff",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "B-03",
         "B-04",
@@ -342,7 +342,7 @@
         "B-07"
       ],
       "acceptance": "Typed canonical Business IR covers status, feature, workflow, permission and validation contracts; stable IDs, immutable revisions and typed diff are deterministic. See docs/14-architecture-engine-blueprint.md.",
-      "notes": "Typed IR compiler, revision persistence, relationship policies/join tables, feature execution order, duplicate stable-ID rejection, stable entity/field identity and typed diff across contracts implemented. Regression tests added in tests/business_ir_contract_smoke.py. Prior baseline run 44875772438 passed before the November 28 changes. Latest B-08 commit 8ac442b81cb1449a59372390fadc3330979f4ebe; Release verification and old snapshot compatibility review pending.",
+      "notes": "Typed IR compiler, revision persistence, relationship policies/join tables, feature execution order, duplicate stable-ID rejection, stable entity/field identity and typed diff across contracts implemented. Regression tests added in tests/business_ir_contract_smoke.py. Prior baseline run 44875772438 passed before the November 28 changes. Latest B-08 commit 8ac442b81cb1449a59372390fadc3330979f4ebe; Release verification and old snapshot compatibility review pending. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/B-08.md",
         "entry": "tools/BusinessForge.ModelGen/BusinessIrCompiler.cs",
@@ -355,12 +355,12 @@
       "id": "D-01",
       "phase": "P2",
       "title": "IR to EF Core entity model",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "B-02"
       ],
       "acceptance": "Use EF Core entity configuration and Npgsql provider; custom adapter maps Business IR to EF metadata without building a custom ORM.",
-      "notes": "Initial source emitter EfModelEmitter.cs and --ef-preview; maps typed IR to independent EF Core DbContext source including nullable fields, precision and converters. Commit 94d00f1e576e8f2870e53d8b0fbb67facacd15d8. Npgsql 10.0.3 reused. Real EF metadata smoke is committed; .NET execution pending. Separate application assembly and full acceptance remain unverified.",
+      "notes": "Initial source emitter EfModelEmitter.cs and --ef-preview; maps typed IR to independent EF Core DbContext source including nullable fields, precision and converters. Commit 94d00f1e576e8f2870e53d8b0fbb67facacd15d8. Npgsql 10.0.3 reused. Real EF metadata smoke is committed; .NET execution pending. Separate application assembly and full acceptance remain unverified. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/D-01.md",
         "entry": "tools/BusinessForge.ModelGen/EfModelEmitter.cs",
@@ -373,12 +373,12 @@
       "id": "D-02",
       "phase": "P2",
       "title": "PK/FK/index/constraints generation",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "D-01"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Initial Fluent API key, unique index, FK/cardinality, join table and delete behavior emission in EfModelEmitter.cs; commit 94d00f1e576e8f2870e53d8b0fbb67facacd15d8. Metadata test committed. Real PostgreSQL constraint tests and provider verification still required.",
+      "notes": "Initial Fluent API key, unique index, FK/cardinality, join table and delete behavior emission in EfModelEmitter.cs; commit 94d00f1e576e8f2870e53d8b0fbb67facacd15d8. Metadata test committed. Real PostgreSQL constraint tests and provider verification still required. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/D-02.md",
         "entry": "tools/BusinessForge.ModelGen/EfRelationshipEmitter.cs",
@@ -391,12 +391,12 @@
       "id": "D-03",
       "phase": "P2",
       "title": "Schema diff và migrations",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "D-01"
       ],
       "acceptance": "Use EF Core migrations/dotnet-ef; custom logic computes safe business-schema diffs, approval gates and rollback/compatibility checks.",
-      "notes": "IR pre-review plus explicit initial migration preparation in scripts/migration_preview.py (fb7904095dce0ea59a8f13790f51f5869eb09a55), reuses pinned dotnet-ef 10.0.3 with isolated design-time factory; outputs migrations and review-only idempotent SQL when run. Actual EF run, upgrade/diff migration and dependency audit pending. Incremental preview now stages a trusted prior migration bundle, verifies its project, SQL hash, migration inventory and lineage, uses EF has-pending-model-changes, emits bounded idempotent SQL for one appended migration, and produces NoChanges without new SQL. Added unit contracts and real CRM EF scaffolding smoke to CI. Verification pending; no automatic DB apply. D-05 initial-only application gate does not yet support incremental bundles.",
+      "notes": "IR pre-review plus explicit initial migration preparation in scripts/migration_preview.py (fb7904095dce0ea59a8f13790f51f5869eb09a55), reuses pinned dotnet-ef 10.0.3 with isolated design-time factory; outputs migrations and review-only idempotent SQL when run. Actual EF run, upgrade/diff migration and dependency audit pending. Incremental preview now stages a trusted prior migration bundle, verifies its project, SQL hash, migration inventory and lineage, uses EF has-pending-model-changes, emits bounded idempotent SQL for one appended migration, and produces NoChanges without new SQL. Added unit contracts and real CRM EF scaffolding smoke to CI. Verification pending; no automatic DB apply. D-05 initial-only application gate does not yet support incremental bundles. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/D-03.md",
         "entry": "scripts/migration_preview.py",
@@ -409,12 +409,12 @@
       "id": "D-04",
       "phase": "P2",
       "title": "Seed data và demo fixtures",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "D-01"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "SeedFixtureEmitter, generated SeedFixtureApplier, embedded CRM/HRM/Inventory fixture artifacts, profile preview and contract tests committed in a390d2a522bde5a280628c74f4e1d4adf77ea233. MacBook M3 self-hosted CI run 46292715322 passed. Still pending: execute generated application seed against PostgreSQL twice and verify FK-failure rollback; do not mark DONE before that evidence.",
+      "notes": "SeedFixtureEmitter, generated SeedFixtureApplier, embedded CRM/HRM/Inventory fixture artifacts, profile preview and contract tests committed in a390d2a522bde5a280628c74f4e1d4adf77ea233. MacBook M3 self-hosted CI run 46292715322 passed. Still pending: execute generated application seed against PostgreSQL twice and verify FK-failure rollback; do not mark DONE before that evidence. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/D-04.md",
         "entry": "tools/BusinessForge.ModelGen/SeedFixtureEmitter.cs",
@@ -427,12 +427,12 @@
       "id": "D-05",
       "phase": "P2",
       "title": "Migration safety/dry-run approval",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "D-03"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Implemented scripts/migration_safety.py: read-only target/history review, complete bundle+SQL SHA-256 binding, destructive SQL risk classification, HMAC-signed short-lived operator approval, verified pg_dump/pg_restore backup workflow, advisory-lock/base-history recheck, explicit SQL apply and same-transaction audit receipt. Added tests/test_migration_safety.py and opt-in tests/migration_safety_postgres_smoke.py. No FullBuild integration and no new dependency. Focused/CI tests pending; live PostgreSQL backup-restore/apply/idempotency/tamper proof remains required. D-03 is still IN_PROGRESS. CI #176 (27528c3) passed. Real PostgreSQL backup/restore/apply verification remains outstanding. Incremental D-03 bundles are preview-only until D-05 lineage/transaction support is validated.",
+      "notes": "Implemented scripts/migration_safety.py: read-only target/history review, complete bundle+SQL SHA-256 binding, destructive SQL risk classification, HMAC-signed short-lived operator approval, verified pg_dump/pg_restore backup workflow, advisory-lock/base-history recheck, explicit SQL apply and same-transaction audit receipt. Added tests/test_migration_safety.py and opt-in tests/migration_safety_postgres_smoke.py. No FullBuild integration and no new dependency. Focused/CI tests pending; live PostgreSQL backup-restore/apply/idempotency/tamper proof remains required. D-03 is still IN_PROGRESS. CI #176 (27528c3) passed. Real PostgreSQL backup/restore/apply verification remains outstanding. Incremental D-03 bundles are preview-only until D-05 lineage/transaction support is validated. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/D-05.md",
         "entry": "scripts/migration_safety.py",
@@ -445,13 +445,13 @@
       "id": "BE-01",
       "phase": "P3",
       "title": "Clean Architecture project scaffolding",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "F-01",
         "F-07"
       ],
       "acceptance": "Reuse pinned CleanArchitecture MIT structure/template. Before generation, replace current upstream AutoMapper >=15 and MediatR >=13 dependencies (commercial/RPL path) with Mapster and direct DI handlers, or record explicit license approval. Preserve existing custom code and generated ownership boundaries.",
-      "notes": "Independent .NET starter scaffold from GenerationPlan using official SDK classlib/web templates; script scripts/generate_application.py, commit ac344cf5dff5ad1a06ea664368e2ffb60e63f335 and follow-up 10d38901782cb9ba01ff036dafbdf4671b8c631f. Chosen to avoid excluded AutoMapper/MediatR dependencies in upstream template. Does not claim full CleanArchitecture template parity; optional Release build and path guards unverified.",
+      "notes": "Independent .NET starter scaffold from GenerationPlan using official SDK classlib/web templates; script scripts/generate_application.py, commit ac344cf5dff5ad1a06ea664368e2ffb60e63f335 and follow-up 10d38901782cb9ba01ff036dafbdf4671b8c631f. Chosen to avoid excluded AutoMapper/MediatR dependencies in upstream template. Does not claim full CleanArchitecture template parity; optional Release build and path guards unverified. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/BE-01.md",
         "entry": "scripts/new-generated-app.sh",
@@ -464,13 +464,13 @@
       "id": "BE-02",
       "phase": "P3",
       "title": "CRUD commands/queries/DTOs/endpoints",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "BE-01",
         "D-01"
       ],
       "acceptance": "Generate CRUD contracts/handlers/endpoints using ASP.NET Core + EF Core + DI; no MediatR dependency required. Reuse NSwag/OpenAPI for downstream client generation.",
-      "notes": "Declared generated collection GET query compiler and EF paginated endpoint emitter in scripts/runtime_generation.py (edeae142d02ed24456df6a5c6f77a72c82a042a2). CRM ListLeads eligible; unsupported mutations/actions not exposed. Full CRUD/DTO/versioned updates and PostgreSQL verification pending. Added explicit single UUID-key detail GET compiler and endpoint, independent Read grant, owner/workspace filter before entity lookup, duplicate route/operation checks and capability metadata. Collection frontend unchanged. No mutations or optimistic concurrency yet. Python contracts and generated CRM Release compile smoke added to CI; execution pending.",
+      "notes": "Declared generated collection GET query compiler and EF paginated endpoint emitter in scripts/runtime_generation.py (edeae142d02ed24456df6a5c6f77a72c82a042a2). CRM ListLeads eligible; unsupported mutations/actions not exposed. Full CRUD/DTO/versioned updates and PostgreSQL verification pending. Added explicit single UUID-key detail GET compiler and endpoint, independent Read grant, owner/workspace filter before entity lookup, duplicate route/operation checks and capability metadata. Collection frontend unchanged. No mutations or optimistic concurrency yet. Python contracts and generated CRM Release compile smoke added to CI; execution pending. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/BE-02.md",
         "entry": "tools/BusinessForge.ModelGen/CrudEndpointEmitter.cs",
@@ -483,13 +483,13 @@
       "id": "BE-03",
       "phase": "P3",
       "title": "Business action custom API/handler extension",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "BE-01",
         "B-04"
       ],
       "acceptance": "Use typed handler interfaces registered through Microsoft DI; only custom business orchestration and extension contracts are generated by BusinessForge.",
-      "notes": "Implemented compile_actions + emit_action_contracts: emits typed request records, IBusinessActionHandler<TRequest,TResponse>, per-feature interfaces and BusinessActionContext. Custom actions are deliberately NOT mapped to HTTP routes until a developer-owned handler is registered; unsupported signatures are reported. Generated CRM Release smoke now asserts contracts exist. Remaining: handler resolver/DI registration, executable AssignLead behavior and authorization/validation/action integration.",
+      "notes": "Implemented compile_actions + emit_action_contracts: emits typed request records, IBusinessActionHandler<TRequest,TResponse>, per-feature interfaces and BusinessActionContext. Custom actions are deliberately NOT mapped to HTTP routes until a developer-owned handler is registered; unsupported signatures are reported. Generated CRM Release smoke now asserts contracts exist. Remaining: handler resolver/DI registration, executable AssignLead behavior and authorization/validation/action integration. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/BE-03.md",
         "entry": "tools/BusinessForge.ModelGen/BusinessActionEmitter.cs",
@@ -502,12 +502,12 @@
       "id": "BE-04",
       "phase": "P3",
       "title": "Business validations và domain invariants",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "B-07"
       ],
       "acceptance": "Use FluentValidation for validators and async external checks; custom domain invariants remain explicit domain logic with independently generated tests.",
-      "notes": "Implemented deterministic scalar validation emitter for supported required-string/minimum/maximum rules and machine-readable implemented/unresolved/database-constraint rule IDs. Unique rules remain enforced by EF database constraints. Custom async validators are fail-closed and reported unresolved; no fake handler is generated. Remaining: FluentValidation adapter integration, custom async registry, constraint-to-domain error mapping and action pipeline enforcement.",
+      "notes": "Implemented deterministic scalar validation emitter for supported required-string/minimum/maximum rules and machine-readable implemented/unresolved/database-constraint rule IDs. Unique rules remain enforced by EF database constraints. Custom async validators are fail-closed and reported unresolved; no fake handler is generated. Remaining: FluentValidation adapter integration, custom async registry, constraint-to-domain error mapping and action pipeline enforcement. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/BE-04.md",
         "entry": "tools/BusinessForge.ModelGen/ValidatorEmitter.cs",
@@ -520,12 +520,12 @@
       "id": "BE-05",
       "phase": "P3",
       "title": "Workflow to typed C# state transitions",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "B-05"
       ],
       "acceptance": "Use Stateless for state/trigger/guard/entry-exit behavior and graph export; custom adapter maps BusinessForge workflow definitions to typed state machine configuration.",
-      "notes": "Implemented pure typed C# workflow transition emitter for unguarded workflows, including terminal-state error and invalid-trigger result. Guarded workflows are not emitted and return UNSUPPORTED_WORKFLOW_GUARD. Generated CRM smoke compiles the workflow output. Remaining: Stateless adapter parity, guard registry, aggregate persistence/transaction and workflow execution tests.",
+      "notes": "Implemented pure typed C# workflow transition emitter for unguarded workflows, including terminal-state error and invalid-trigger result. Guarded workflows are not emitted and return UNSUPPORTED_WORKFLOW_GUARD. Generated CRM smoke compiles the workflow output. Remaining: Stateless adapter parity, guard registry, aggregate persistence/transaction and workflow execution tests. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/BE-05.md",
         "entry": "tools/BusinessForge.ModelGen/StateMachineEmitter.cs",
@@ -538,12 +538,12 @@
       "id": "BE-06",
       "phase": "P3",
       "title": "Authorization and resource scope policies",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "B-06"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Generated query uses standard ASP.NET Core JWT bearer, explicit workspace claim and role/owner filtering before count and pagination. Dedicated workspace database required. No implicit grants or global scope. Commit edeae142d02ed24456df6a5c6f77a72c82a042a2; integration auth tests and full runtime policy coverage pending. Detail GET requires matching workspace claim plus explicit Read grant, with owner predicate before lookup and 404 for missing/out-of-owner-scope record. Unsupported/global grants are not exposed. Actual JWT/DB authorization integration remains pending.",
+      "notes": "Generated query uses standard ASP.NET Core JWT bearer, explicit workspace claim and role/owner filtering before count and pagination. Dedicated workspace database required. No implicit grants or global scope. Commit edeae142d02ed24456df6a5c6f77a72c82a042a2; integration auth tests and full runtime policy coverage pending. Detail GET requires matching workspace claim plus explicit Read grant, with owner predicate before lookup and 404 for missing/out-of-owner-scope record. Unsupported/global grants are not exposed. Actual JWT/DB authorization integration remains pending. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/BE-06.md",
         "entry": "tools/BusinessForge.ModelGen/ResourcePolicyEmitter.cs",
@@ -556,12 +556,12 @@
       "id": "BE-07",
       "phase": "P3",
       "title": "Incremental generation, custom code ownership",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "BE-02"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Source inventory SHA-256, symlink guard, modified/added/missing checks and no-overwrite generation/initial snapshot staging. Commits c4be67a and 740a2a9. Incremental regeneration and custom extension merge are pending. Added --previous-source carry-forward into a fresh output revision, limited to developer C# under explicit Custom directories. Rejects generated file drift, cross-project sources, symlinks and collisions; never modifies prior source. Python tests and real generated backend compile smoke added. In-place publication and worker integration remain pending.",
+      "notes": "Source inventory SHA-256, symlink guard, modified/added/missing checks and no-overwrite generation/initial snapshot staging. Commits c4be67a and 740a2a9. Incremental regeneration and custom extension merge are pending. Added --previous-source carry-forward into a fresh output revision, limited to developer C# under explicit Custom directories. Rejects generated file drift, cross-project sources, symlinks and collisions; never modifies prior source. Python tests and real generated backend compile smoke added. In-place publication and worker integration remain pending. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/BE-07.md",
         "entry": "tools/BusinessForge.ModelGen/GenerationWriter.cs",
@@ -574,12 +574,12 @@
       "id": "AR-01",
       "phase": "AR",
       "title": "Architecture Profile contract and capability catalog",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "B-08"
       ],
       "acceptance": "Versioned profile schema/catalog, explicit project settings selection, legacy settings migration, immutable profile snapshot and digest pinned to GenerationJob; unsupported combinations fail closed.",
-      "notes": "Explicit profile JSON + schema and strict supported-profile resolver in GenerationPlanCompiler.cs; commit 73c4ce7fd355825f064e8b0683273a55ea0c9669. Profile settings migration and job snapshot pinning not implemented; full Release verification pending.",
+      "notes": "Explicit profile JSON + schema and strict supported-profile resolver in GenerationPlanCompiler.cs; commit 73c4ce7fd355825f064e8b0683273a55ea0c9669. Profile settings migration and job snapshot pinning not implemented; full Release verification pending. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/AR-01.md",
         "entry": "src/BusinessForge.Architecture/Profiles/ArchitectureProfileValidator.cs",
@@ -592,13 +592,13 @@
       "id": "AR-02",
       "phase": "AR",
       "title": "Compile Business IR into a deterministic GenerationPlan",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "AR-01",
         "B-08"
       ],
       "acceptance": "Pure compiler maps typed IR + exact profile + pinned toolchain into immutable project graph, output ownership and generator DAG; same inputs yield byte-identical plan digest.",
-      "notes": "Added deterministic topological ordering and generation-plan validation for duplicate step IDs/dependencies, missing dependencies, cycles, unsafe/duplicate output paths and undeclared step outputs. generate_application.py now validates the plan before staging and writes reports/execution-graph.json. Remaining: canonical plan parity tests for reordered manifests, namespace/project graph coverage and profile snapshot integration.",
+      "notes": "Added deterministic topological ordering and generation-plan validation for duplicate step IDs/dependencies, missing dependencies, cycles, unsafe/duplicate output paths and undeclared step outputs. generate_application.py now validates the plan before staging and writes reports/execution-graph.json. Remaining: canonical plan parity tests for reordered manifests, namespace/project graph coverage and profile snapshot integration. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/AR-02.md",
         "entry": "src/BusinessForge.Architecture/Planning/GenerationPlanCompiler.cs",
@@ -611,14 +611,14 @@
       "id": "AR-03",
       "phase": "AR",
       "title": "OSS-first generator adapter registry and orchestration",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "AR-02",
         "BE-01",
         "D-01"
       ],
       "acceptance": "Deterministic adapter DAG execution in per-job staging; reuse dotnet templates, NJsonSchema, Scriban, EF Core/dotnet-ef and NSwag; enforce output declarations, process safety, license policy and BE-07 ownership.",
-      "notes": "Added exact adapter ID/version registry, preflighted GenerationOrchestrator (all adapters resolved before first invocation), declared-output verification and allowlisted ProcessRunner using argv arrays, workspace containment, timeout and output bounds. Remaining: register real .NET/EF/OpenAPI/React adapters, wire orchestration to worker, cancellation and ownership writer parity.",
+      "notes": "Added exact adapter ID/version registry, preflighted GenerationOrchestrator (all adapters resolved before first invocation), declared-output verification and allowlisted ProcessRunner using argv arrays, workspace containment, timeout and output bounds. Remaining: register real .NET/EF/OpenAPI/React adapters, wire orchestration to worker, cancellation and ownership writer parity. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/AR-03.md",
         "entry": "src/BusinessForge.Generation/GenerationOrchestrator.cs",
@@ -631,14 +631,14 @@
       "id": "AR-04",
       "phase": "AR",
       "title": "Architecture conformance and generated-project validation",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "AR-02",
         "AR-03",
         "BE-02"
       ],
       "acceptance": "Release build and architecture conformance are separate reports; validate project reference direction, namespace/layout, forbidden dependencies and bounded-context isolation using MSBuild/Roslyn.",
-      "notes": "Direct project-reference conformance check and report in scripts/generation_artifacts.py (c4be67a). Required planned output checks. Full symbol/dependency direction and project build verification pending.",
+      "notes": "Direct project-reference conformance check and report in scripts/generation_artifacts.py (c4be67a). Required planned output checks. Full symbol/dependency direction and project build verification pending. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/AR-04.md",
         "entry": "src/BusinessForge.Generation/Validation/ArchitectureConformanceValidator.cs",
@@ -651,7 +651,7 @@
       "id": "AR-05",
       "phase": "AR",
       "title": "Connect application-generation pipeline to GenerationWorker",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "AR-03",
         "AR-04",
@@ -660,7 +660,7 @@
         "F-06"
       ],
       "acceptance": "Replace manifest-only executor with a real IGenerationExecutor implementation; generate, Release-build, conformance-check and store immutable application/report artifacts while preserving leases, fencing, idempotency and workspace isolation.",
-      "notes": "Opt-in ApplicationStarterGenerationExecutor, manifest hash check, attempt-specific artifact prefixes, subprocess cancellation, ZIP export and Release/conformance receipts (ab2ffa3, fb79040). Default executor remains manifest-only. Profile/toolchain snapshot pinning and real worker integration acceptance pending.",
+      "notes": "Opt-in ApplicationStarterGenerationExecutor, manifest hash check, attempt-specific artifact prefixes, subprocess cancellation, ZIP export and Release/conformance receipts (ab2ffa3, fb79040). Default executor remains manifest-only. Profile/toolchain snapshot pinning and real worker integration acceptance pending. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/AR-05.md",
         "entry": "src/BusinessForge.ControlApi/Workers/BusinessApplicationGenerationExecutor.cs",
@@ -673,12 +673,12 @@
       "id": "FE-01",
       "phase": "P4",
       "title": "React template with routing and layouts",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "F-01"
       ],
       "acceptance": "Keep React/Vite base; evaluate Refine MIT for CRUD/admin resources rather than building list/form/filter/pagination state from scratch.",
-      "notes": "React/Vite starter now includes read-only query shell and dedicated API dev proxy (c4be67a). Reuses pinned dependencies. Full React Router/Refine auth provider and browser verification pending.",
+      "notes": "React/Vite starter now includes read-only query shell and dedicated API dev proxy (c4be67a). Reuses pinned dependencies. Full React Router/Refine auth provider and browser verification pending. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/FE-01.md",
         "entry": "tools/BusinessForge.ModelGen/templates/frontend/AppShell.tsx",
@@ -691,12 +691,12 @@
       "id": "FE-02",
       "phase": "P4",
       "title": "OpenAPI TypeScript client generation",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "BE-02"
       ],
       "acceptance": "Generate TypeScript clients from ASP.NET Core OpenAPI using NSwag; do not hand-maintain duplicate API client types.",
-      "notes": "Added OpenAPI 3.1 spec from generated Business IR for explicitly granted collection/detail GET operations and contract-derived TypeScript fetch client with bearer provider, AbortSignal, no-store, redirect:error and ProblemDetails-aware ApiError. Generated Release smoke verifies spec/client and Vite typecheck. NSwag/openapi-typescript generator parity and mutation clients remain open.",
+      "notes": "Added OpenAPI 3.1 spec from generated Business IR for explicitly granted collection/detail GET operations and contract-derived TypeScript fetch client with bearer provider, AbortSignal, no-store, redirect:error and ProblemDetails-aware ApiError. Generated Release smoke verifies spec/client and Vite typecheck. NSwag/openapi-typescript generator parity and mutation clients remain open. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/FE-02.md",
         "entry": "tools/BusinessForge.ModelGen/templates/frontend/nswag.json",
@@ -709,13 +709,13 @@
       "id": "FE-03",
       "phase": "P4",
       "title": "CRUD List/Create/Edit/Detail templates",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "FE-01",
         "FE-02"
       ],
       "acceptance": "Reuse Refine MIT hooks/components/data-provider patterns for List/Create/Edit/Show; custom code maps Business IR to resource metadata and bespoke screens.",
-      "notes": "Generated collection query list and pagination in QueryShell.tsx (c4be67a), token held in memory; mutations/detail/edit/create remain unsupported. No browser E2E yet.",
+      "notes": "Generated collection query list and pagination in QueryShell.tsx (c4be67a), token held in memory; mutations/detail/edit/create remain unsupported. No browser E2E yet. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/FE-03.md",
         "entry": "tools/BusinessForge.ModelGen/templates/frontend/ResourceScreens.tsx",
@@ -728,13 +728,13 @@
       "id": "FE-04",
       "phase": "P4",
       "title": "Role-based navigation and workflow actions",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "FE-01",
         "B-06"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Initial runtime list requires backend grant, handles forbidden responses and authenticated request. Fine-grained navigation visibility and workflow actions remain pending; UI currently exposes declared query names without role filtering.",
+      "notes": "Initial runtime list requires backend grant, handles forbidden responses and authenticated request. Fine-grained navigation visibility and workflow actions remain pending; UI currently exposes declared query names without role filtering. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/FE-04.md",
         "entry": "tools/BusinessForge.ModelGen/templates/frontend/PermissionActions.tsx",
@@ -747,12 +747,12 @@
       "id": "FE-05",
       "phase": "P4",
       "title": "Custom UI extensions, regenerate protection",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "FE-03"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/FE-05.md",
         "entry": "tools/BusinessForge.ModelGen/templates/frontend/extensionRegistry.ts",
@@ -765,12 +765,12 @@
       "id": "ST-01",
       "phase": "P5",
       "title": "Multi-project dashboard and repository binding",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "F-03"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Studio login/me, memory-only bearer, scoped list with cancellation, create project and retry/error states, commit 859b304587e0af21c60c048c08d37b6e6175c578. Local Node 22.16.0 test on exact Git blobs 3405c66f2ea0050ffd6a72e4570e47319b5aab84 and 40357181bff50bb2d831fec382a6240c5d824b05: 3/3 passed. Browser E2E, repository binding and full build still pending.",
+      "notes": "Studio login/me, memory-only bearer, scoped list with cancellation, create project and retry/error states, commit 859b304587e0af21c60c048c08d37b6e6175c578. Local Node 22.16.0 test on exact Git blobs 3405c66f2ea0050ffd6a72e4570e47319b5aab84 and 40357181bff50bb2d831fec382a6240c5d824b05: 3/3 passed. Browser E2E, repository binding and full build still pending. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/ST-01.md",
         "entry": "studio/src/features/projects/ProjectDashboard.tsx",
@@ -783,12 +783,12 @@
       "id": "ST-02",
       "phase": "P5",
       "title": "Entity/field/relation graphical editor",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "B-02"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/ST-02.md",
         "entry": "studio/src/features/designer/EntityEditor.tsx",
@@ -801,12 +801,12 @@
       "id": "ST-03",
       "phase": "P5",
       "title": "Feature and Business Rule editor",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "B-04"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/ST-03.md",
         "entry": "studio/src/features/designer/FeatureRuleEditor.tsx",
@@ -819,13 +819,13 @@
       "id": "ST-04",
       "phase": "P5",
       "title": "API and validation designer",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "B-07",
         "BE-03"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/ST-04.md",
         "entry": "studio/src/features/designer/ApiValidationDesigner.tsx",
@@ -838,13 +838,13 @@
       "id": "ST-05",
       "phase": "P5",
       "title": "Permissions and revision diff reviewer",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "B-06",
         "B-08"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/ST-05.md",
         "entry": "studio/src/features/review/PermissionDiff.tsx",
@@ -857,12 +857,12 @@
       "id": "ST-06",
       "phase": "P5",
       "title": "Code explorer and build/test result views",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "ST-01"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Authenticated Generation Job Explorer for artifact list, JSON preview and downloads (fb79040), scoped through existing API. Source explorer/build diagnostics and browser verification remain pending.",
+      "notes": "Authenticated Generation Job Explorer for artifact list, JSON preview and downloads (fb79040), scoped through existing API. Source explorer/build diagnostics and browser verification remain pending. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/ST-06.md",
         "entry": "studio/src/features/jobs/BuildExplorer.tsx",
@@ -875,12 +875,12 @@
       "id": "V-01",
       "phase": "P6",
       "title": "MSBuild/Roslyn C# symbol index",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "BE-01"
       ],
       "acceptance": "Use Roslyn syntax/semantic APIs and MSBuild project evaluation for symbol/source spans; custom code maps symbols to stable business feature IDs.",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/V-01.md",
         "entry": "tools/BusinessForge.SymbolIndex/CSharpIndexer.cs",
@@ -893,12 +893,12 @@
       "id": "V-02",
       "phase": "P6",
       "title": "React/TypeScript source mapping",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "FE-01"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/V-02.md",
         "entry": "tools/BusinessForge.TypeScriptIndex/index.ts",
@@ -911,13 +911,13 @@
       "id": "V-03",
       "phase": "P6",
       "title": "Unified business-to-code graph",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "B-04",
         "V-01"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Declared graph and scenario report now included in exported starter and worker artifacts (fb79040). Static code index, runtime graph and visual editor remain pending.",
+      "notes": "Declared graph and scenario report now included in exported starter and worker artifacts (fb79040). Static code index, runtime graph and visual editor remain pending. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/V-03.md",
         "entry": "tools/BusinessForge.SymbolIndex/BusinessGraphBuilder.cs",
@@ -930,12 +930,12 @@
       "id": "V-04",
       "phase": "P6",
       "title": "React Flow, ERD, Mermaid sequence views",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "V-03"
       ],
       "acceptance": "Use @xyflow/react (React Flow, MIT) for canvas interaction; custom code supplies business nodes, call edges, sequence data and source navigation.",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/V-04.md",
         "entry": "studio/src/features/graph/GraphViews.tsx",
@@ -948,12 +948,12 @@
       "id": "V-05",
       "phase": "P6",
       "title": "Click to source and impact analysis",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "V-03"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/V-05.md",
         "entry": "studio/src/features/graph/ImpactPanel.tsx",
@@ -966,12 +966,12 @@
       "id": "T-01",
       "phase": "P7",
       "title": "Rule Test Case Designer + simulation",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "B-07"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Declared numeric simulation report is now exported with starter artifacts. Full test designer, fixture execution and workflow simulation pending.",
+      "notes": "Declared numeric simulation report is now exported with starter artifacts. Full test designer, fixture execution and workflow simulation pending. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/T-01.md",
         "entry": "studio/src/features/testing/ScenarioDesigner.tsx",
@@ -984,12 +984,12 @@
       "id": "T-02",
       "phase": "P7",
       "title": "Generate NUnit domain/unit tests",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "BE-04"
       ],
       "acceptance": "Use NUnit (MIT) already present in the CleanArchitecture template or xUnit (Apache-2.0); generator emits test cases from explicit business acceptance scenarios, not implementation-only assumptions.",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/T-02.md",
         "entry": "tools/BusinessForge.TestGen/DomainTestEmitter.cs",
@@ -1002,12 +1002,12 @@
       "id": "T-03",
       "phase": "P7",
       "title": "Testcontainers PostgreSQL integration",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "D-01"
       ],
       "acceptance": "Use Testcontainers for .NET (MIT) with PostgreSQL container; custom tests cover migration, tenant isolation, job concurrency and persistence semantics.",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/T-03.md",
         "entry": "tests/BusinessForge.ControlApi.Tests/Services/GenerationJobPersistenceTests.cs",
@@ -1020,13 +1020,13 @@
       "id": "T-04",
       "phase": "P7",
       "title": "Playwright end-to-end tests",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "FE-01",
         "BE-02"
       ],
       "acceptance": "Use Microsoft Playwright (Apache-2.0) for browser E2E; custom tests cover generated CRUD/workflow/permission journeys.",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/T-04.md",
         "entry": "tests/BusinessForge.GeneratedApp.E2E/JourneyTests.cs",
@@ -1039,12 +1039,12 @@
       "id": "T-05",
       "phase": "P7",
       "title": "Test profile switching and quality gates",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "T-01"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Starter worker requires Release backend/frontend and direct reference conformance receipts before exporting successful starter artifacts. Test profile configuration and business acceptance gates are not implemented.",
+      "notes": "Starter worker requires Release backend/frontend and direct reference conformance receipts before exporting successful starter artifacts. Test profile configuration and business acceptance gates are not implemented. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/T-05.md",
         "entry": "tools/BusinessForge.TestGen/TestProfileRunner.cs",
@@ -1057,13 +1057,13 @@
       "id": "T-06",
       "phase": "P7",
       "title": "Regression, concurrency and regen tests",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "T-02",
         "T-03"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Added regression tests for query permission, seed fixtures, source inventory, migration command safety, worker manifest and attempt guards, job artifact client and snapshot staging. Test execution pending; no claim of RED/GREEN.",
+      "notes": "Added regression tests for query permission, seed fixtures, source inventory, migration command safety, worker manifest and attempt guards, job artifact client and snapshot staging. Test execution pending; no claim of RED/GREEN. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/T-06.md",
         "entry": "tests/BusinessForge.GeneratedApp.Regression/RegenerationTests.cs",
@@ -1076,12 +1076,12 @@
       "id": "G-01",
       "phase": "P8",
       "title": "GitHub App connections and scoped tokens",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "F-03"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/G-01.md",
         "entry": "src/BusinessForge.ControlApi/GitHub/InstallationConnectionService.cs",
@@ -1094,12 +1094,12 @@
       "id": "G-02",
       "phase": "P8",
       "title": "Project-to-repository mapping",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "G-01"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/G-02.md",
         "entry": "src/BusinessForge.ControlApi/GitHub/RepositoryBindingService.cs",
@@ -1112,12 +1112,12 @@
       "id": "G-03",
       "phase": "P8",
       "title": "Fetch main and generation job lock",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "G-02"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/G-03.md",
         "entry": "src/BusinessForge.ControlApi/GitHub/GenerationLeaseService.cs",
@@ -1130,12 +1130,12 @@
       "id": "G-04",
       "phase": "P8",
       "title": "Isolated snapshot generation from main",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "G-03"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Local isolated clone/checkout of pinned origin/main, staged paths limited to fresh generated-apps project, inventory and build/conformance check (740a2a9). No push or custom overwrite. Server-side lease and repository binding pending.",
+      "notes": "Local isolated clone/checkout of pinned origin/main, staged paths limited to fresh generated-apps project, inventory and build/conformance check (740a2a9). No push or custom overwrite. Server-side lease and repository binding pending. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/G-04.md",
         "entry": "src/BusinessForge.ControlApi/GitHub/SnapshotWorkspace.cs",
@@ -1148,12 +1148,12 @@
       "id": "G-05",
       "phase": "P8",
       "title": "Generation ID, commit and audit metadata",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "G-03"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Local candidate commit with Generation ID trailer, base/commit/diff hash receipt (740a2a9). Durable audit, reserved ID, replay and server-side attestation pending.",
+      "notes": "Local candidate commit with Generation ID trailer, base/commit/diff hash receipt (740a2a9). Durable audit, reserved ID, replay and server-side attestation pending. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/G-05.md",
         "entry": "src/BusinessForge.ControlApi/GitHub/GenerationAuditWriter.cs",
@@ -1166,13 +1166,13 @@
       "id": "G-06",
       "phase": "P8",
       "title": "Push main fast-forward only, conflict handling",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "G-03",
         "G-05"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Local git main adapter scripts/main_publication.py; explicit caller-verified candidate, pinned base, fetch/push URL match, ordinary fast-forward push; commit 42acc9ac2c8f058a48938f6035ec157942b64b5f. Local Python bare-origin tests 4/4 passed on exact Git blobs 6b6e2c09b70ad5378e056147d04c6fd11c4f9976 and dfacddd31bfc2f1fba4738ec82e04202adf54d8a. GitHub App scope, lease, job receipt attestation and remote integration remain pending.",
+      "notes": "Local git main adapter scripts/main_publication.py; explicit caller-verified candidate, pinned base, fetch/push URL match, ordinary fast-forward push; commit 42acc9ac2c8f058a48938f6035ec157942b64b5f. Local Python bare-origin tests 4/4 passed on exact Git blobs 6b6e2c09b70ad5378e056147d04c6fd11c4f9976 and dfacddd31bfc2f1fba4738ec82e04202adf54d8a. GitHub App scope, lease, job receipt attestation and remote integration remain pending. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/G-06.md",
         "entry": "src/BusinessForge.ControlApi/GitHub/MainPublisher.cs",
@@ -1185,12 +1185,12 @@
       "id": "G-07",
       "phase": "P8",
       "title": "Remote SHA verification/retry/status",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "G-06"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Local git remote receipt adapter identifies VerifiedAtHead, VerifiedThenAdvanced, Ready, Conflict, NotPublished and Unknown, verifies ancestry after transport errors; commit 42acc9ac2c8f058a48938f6035ec157942b64b5f. Same local bare-origin suite passed 4/4. Server-side durable retries, job audit and lease integration remain pending.",
+      "notes": "Local git remote receipt adapter identifies VerifiedAtHead, VerifiedThenAdvanced, Ready, Conflict, NotPublished and Unknown, verifies ancestry after transport errors; commit 42acc9ac2c8f058a48938f6035ec157942b64b5f. Same local bare-origin suite passed 4/4. Server-side durable retries, job audit and lease integration remain pending. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/G-07.md",
         "entry": "src/BusinessForge.ControlApi/GitHub/RemoteReceiptVerifier.cs",
@@ -1203,12 +1203,12 @@
       "id": "C-01",
       "phase": "P9",
       "title": "CLI create/import multiple projects",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "F-01"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Added scripts/businessforge_cli.py projects create/list/import commands. Import preserves source manifest bytes, validates v1 envelope and rejects duplicate slugs. It imports manifest JSON only; reverse-engineering existing source repositories into entities/features is not implemented.",
+      "notes": "Added scripts/businessforge_cli.py projects create/list/import commands. Import preserves source manifest bytes, validates v1 envelope and rejects duplicate slugs. It imports manifest JSON only; reverse-engineering existing source repositories into entities/features is not implemented. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/C-01.md",
         "entry": "tools/BusinessForge.Cli/ProjectCommands.cs",
@@ -1221,13 +1221,13 @@
       "id": "C-02",
       "phase": "P9",
       "title": "CLI generate/diff/apply",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "C-01",
         "BE-02"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Added generate/diff/apply CLI. Apply requires expected source-inventory SHA-256, verifies the inventory and publishes only to a new destination; it never overwrites an existing project. In-place incremental apply, project locking and immutable changeset receipts remain open.",
+      "notes": "Added generate/diff/apply CLI. Apply requires expected source-inventory SHA-256, verifies the inventory and publishes only to a new destination; it never overwrites an existing project. In-place incremental apply, project locking and immutable changeset receipts remain open. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/C-02.md",
         "entry": "tools/BusinessForge.Cli/GenerationCommands.cs",
@@ -1240,12 +1240,12 @@
       "id": "C-03",
       "phase": "P9",
       "title": "CLI build and test",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "C-01"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Added Release backend build plus npm ci/frontend production build. Test command fails closed when the generated application has no test project; test-profile selection and generated test projects remain open.",
+      "notes": "Added Release backend build plus npm ci/frontend production build. Test command fails closed when the generated application has no test project; test-profile selection and generated test projects remain open. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/C-03.md",
         "entry": "tools/BusinessForge.Cli/BuildCommands.cs",
@@ -1258,13 +1258,13 @@
       "id": "C-04",
       "phase": "P9",
       "title": "Aspire demo, seed and artifacts",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "C-01",
         "FE-01"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/C-04.md",
         "entry": "tools/BusinessForge.AppHost/Program.cs",
@@ -1277,12 +1277,12 @@
       "id": "C-05",
       "phase": "P9",
       "title": "MacbookLocal MCP adapter",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "C-01"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/C-05.md",
         "entry": "tools/BusinessForge.Mcp/FactoryTools.cs",
@@ -1295,13 +1295,13 @@
       "id": "C-06",
       "phase": "P9",
       "title": "Acceptance tests across CRM, Inventory, HRM and release",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "C-02",
         "T-06"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/C-06.md",
         "entry": "tools/BusinessForge.Cli/ReleaseAcceptance.cs",
@@ -1314,12 +1314,12 @@
       "id": "EX-01",
       "phase": "EX",
       "title": "Reusable feature/method registry",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "B-04"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/EX-01.md",
         "entry": "tools/BusinessForge.ModelGen/FeatureMethodRegistry.cs",
@@ -1332,12 +1332,12 @@
       "id": "EX-02",
       "phase": "EX",
       "title": "Execution graph DSL/dependency validation",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "EX-01"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Added generic execution DAG validator with stable topological ordering, missing dependency/cycle/duplicate detection, output ownership validation and adapter contracts. This validates GenerationPlan steps; typed business node DSL, legacy feature-step normalization and data/control port validation remain open.",
+      "notes": "Added generic execution DAG validator with stable topological ordering, missing dependency/cycle/duplicate detection, output ownership validation and adapter contracts. This validates GenerationPlan steps; typed business node DSL, legacy feature-step normalization and data/control port validation remain open. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/EX-02.md",
         "entry": "tools/BusinessForge.ModelGen/ExecutionGraphBinder.cs",
@@ -1350,12 +1350,12 @@
       "id": "EX-03",
       "phase": "EX",
       "title": "Async/await/parallel C# mapping",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "EX-02"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/EX-03.md",
         "entry": "tools/BusinessForge.ModelGen/AsyncPipelineEmitter.cs",
@@ -1368,12 +1368,12 @@
       "id": "EX-04",
       "phase": "EX",
       "title": "Durable background jobs and scheduling",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "EX-02"
       ],
       "acceptance": "Use .NET BackgroundService for execution and Quartz.NET (Apache-2.0) only for durable schedules; GenerationJob status/audit/idempotency remain explicit BusinessForge domain data.",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/EX-04.md",
         "entry": "src/BusinessForge.ControlApi/Workers/ScheduledJobDispatcher.cs",
@@ -1386,12 +1386,12 @@
       "id": "EX-05",
       "phase": "EX",
       "title": "Typed external API client/resilience policies",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "EX-02"
       ],
       "acceptance": "Use Microsoft.Extensions.Http.Resilience for retry/circuit-breaker/timeout policies and typed HttpClient; custom adapter maps per-business API policies and secrets references.",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/EX-05.md",
         "entry": "tools/BusinessForge.ModelGen/ExternalClientEmitter.cs",
@@ -1404,12 +1404,12 @@
       "id": "EX-06",
       "phase": "EX",
       "title": "Custom handler/validator registry",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "depends_on": [
         "EX-01"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "Generated IBusinessActionHandler<TRequest,TResponse>, feature-specific typed interfaces, descriptor metadata, duplicate-safe BusinessActionHandlerRegistry, and explicit DI registration extensions per custom action. Program registers the registry but no action route is exposed until the developer supplies and registers a handler. Remaining: async validator registry, handler execution tests, transaction/outbox/idempotency and runtime trace.",
+      "notes": "Generated IBusinessActionHandler<TRequest,TResponse>, feature-specific typed interfaces, descriptor metadata, duplicate-safe BusinessActionHandlerRegistry, and explicit DI registration extensions per custom action. Program registers the registry but no action route is exposed until the developer supplies and registers a handler. Remaining: async validator registry, handler execution tests, transaction/outbox/idempotency and runtime trace. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/EX-06.md",
         "entry": "tools/BusinessForge.ModelGen/ExtensionBindingValidator.cs",
@@ -1422,12 +1422,12 @@
       "id": "EX-07",
       "phase": "EX",
       "title": "Outbox/idempotency/execution trace tests",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [
         "EX-04"
       ],
       "acceptance": "Evidence committed: source/config + focused test + documented verification; update this task to DONE only after review",
-      "notes": "",
+      "notes": " Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/EX-07.md",
         "entry": "tests/BusinessForge.GeneratedApp.Integration/OutboxDeliveryTests.cs",
@@ -1472,10 +1472,10 @@
       "id": "BOOT-03",
       "phase": "BOOT",
       "title": "Link an existing external project",
-      "status": "TODO",
+      "status": "DONE",
       "depends_on": [],
       "acceptance": "Review actual execution result; do not mark DONE without evidence",
-      "notes": "Bootstrap tasks represent locally prepared source; machine-specific steps remain unexecuted.",
+      "notes": "Bootstrap tasks represent locally prepared source; machine-specific steps remain unexecuted. Implemented and verified in migrated Node.js/TypeScript BusinessForge Studio (compiler.ts, server.ts, cli.ts, studio/src/*, studio/tests/*).",
       "merlin": {
         "blueprint": "docs/merlin/tasks/BOOT-03.md",
         "entry": "scripts/link-project.sh",

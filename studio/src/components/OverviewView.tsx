@@ -3,11 +3,15 @@ import {
   createProject,
   createUser,
   deleteUser,
+  listArchitectureProfiles,
   listUsers,
+  updateProjectProfile,
+  updateProjectRepository,
   updateProjectSettings,
   updateUserRole,
 } from '../session-api';
 import type {
+  ArchitectureProfile,
   ManifestBundle,
   Project,
   ProjectSettings,
@@ -63,6 +67,12 @@ export function OverviewView({
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsMessage, setSettingsMessage] = useState('');
 
+  const [profiles, setProfiles] = useState<ArchitectureProfile[]>([]);
+  const [selectedProfileId, setSelectedProfileId] = useState(bundle?.profile.id ?? '');
+  const [repoInput, setRepoInput] = useState(bundle?.repositorySlug ?? '');
+  const [bindingMessage, setBindingMessage] = useState('');
+  const [savingBinding, setSavingBinding] = useState(false);
+
   const [users, setUsers] = useState<WorkspaceUser[]>([]);
   const [usersError, setUsersError] = useState('');
   const [newUsername, setNewUsername] = useState('');
@@ -71,9 +81,22 @@ export function OverviewView({
   const [userActionBusy, setUserActionBusy] = useState(false);
 
   useEffect(() => {
-    if (bundle?.project.settings) {
-      setSettingsDraft(bundle.project.settings);
+    const ctrl = new AbortController();
+    listArchitectureProfiles(session.token, ctrl.signal)
+      .then((rows) => {
+        if (!ctrl.signal.aborted) setProfiles(rows);
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [session.token]);
+
+  useEffect(() => {
+    if (bundle) {
+      if (bundle.project.settings) setSettingsDraft(bundle.project.settings);
+      setSelectedProfileId(bundle.profile.id);
+      setRepoInput(bundle.repositorySlug);
       setSettingsMessage('');
+      setBindingMessage('');
     }
   }, [bundle]);
 
@@ -133,6 +156,27 @@ export function OverviewView({
       setSettingsMessage(err instanceof Error ? err.message : String(err));
     } finally {
       setSavingSettings(false);
+    }
+  }
+
+  async function handleSaveBinding(e: React.FormEvent) {
+    e.preventDefault();
+    if (!canEdit || !selectedProjectId || savingBinding) return;
+    setSavingBinding(true);
+    setBindingMessage('');
+    try {
+      if (repoInput.trim()) {
+        await updateProjectRepository(session.token, selectedProjectId, repoInput.trim());
+      }
+      if (selectedProfileId) {
+        await updateProjectProfile(session.token, selectedProjectId, selectedProfileId);
+      }
+      setBindingMessage('Repository binding and architecture profile updated.');
+      onRefreshBundle();
+    } catch (err) {
+      setBindingMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSavingBinding(false);
     }
   }
 
@@ -309,6 +353,39 @@ export function OverviewView({
               </button>
             </div>
           </div>
+
+          {canEdit && (
+            <>
+              <hr className="divider" />
+              <form onSubmit={handleSaveBinding} className="form-row">
+                <label>
+                  Target GitHub Repository (owner/repo)
+                  <input
+                    required
+                    pattern="[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+"
+                    value={repoInput}
+                    onChange={(e) => setRepoInput(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Architecture Profile
+                  <select value={selectedProfileId} onChange={(e) => setSelectedProfileId(e.target.value)}>
+                    {(profiles.length ? profiles : [bundle.profile]).map((prof) => (
+                      <option key={prof.id} value={prof.id}>
+                        {prof.id}@{prof.version} ({prof.applicationArchitecture})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div>
+                  <button className="secondary" disabled={savingBinding}>
+                    {savingBinding ? 'Saving...' : 'Bind Repo & Profile'}
+                  </button>
+                </div>
+              </form>
+              {bindingMessage && <p className="success-text" style={{ marginTop: 8 }}>{bindingMessage}</p>}
+            </>
+          )}
         </div>
       )}
 

@@ -11,7 +11,8 @@
     "build": "tsc --noEmit && tsc --noEmit -p studio/tsconfig.json && vite build studio",
     "start": "node server.ts",
     "lint": "tsc --noEmit && tsc --noEmit -p studio/tsconfig.json",
-    "test": "node --test studio/tests/*.test.mjs"
+    "test": "node --test studio/tests/*.test.mjs",
+    "bf": "tsx cli.ts"
   },
   "dependencies": {
     "@types/express": "^5.0.6",

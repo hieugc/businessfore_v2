@@ -231,14 +231,17 @@ export type ExecutionGraphNode = {
   api: { method: string; path: string; operationId?: string } | null;
   hasAsyncExternal: boolean;
   hasOutboxBackground: boolean;
+  hasParallelStage?: boolean;
   steps: Array<{
     order: number;
     raw: string;
     kind: string;
     target: string | null;
     asyncBoundary: boolean;
+    parallelGroup?: string;
     resiliencePolicy: string | null;
     outboxRequired: boolean;
+    scheduleEngine?: string | null;
     warning: string | null;
   }>;
 };
@@ -270,12 +273,25 @@ export type ArchitectureProfile = {
   enabledCapabilities: string[];
 };
 
+export type PublicationEntry = {
+  generationId: string;
+  commitSha: string;
+  baseSha: string;
+  branch: string;
+  author: string;
+  irDigest: string;
+  planDigest: string;
+  publishedAt: string;
+};
+
 export type ManifestBundle = {
   project: Project;
   manifest: BusinessManifest;
   manifestVersion: string;
   manifestSha256: string;
   repositorySlug: string;
+  remoteMainSha: string;
+  publicationHistory: PublicationEntry[];
   profile: ArchitectureProfile;
   validation: ValidationResult;
   ir: {
@@ -285,6 +301,10 @@ export type ManifestBundle = {
   executionGraph: {
     featureCount: number;
     asyncFeatureCount: number;
+    cycleCount?: number;
+    cycles?: string[];
+    reusableRegistryCount?: number;
+    registry?: Array<{ id: string; name: string; kind: string; implementation: string; reusable: boolean }>;
     graphs: ExecutionGraphNode[];
   };
   fixtures: Array<{ entityId: string; stableKey: string; profile: string; fields: Record<string, unknown> }>;
@@ -317,6 +337,18 @@ export type DiffResponse = {
   downSql: string;
 };
 
+export type SymbolIndexEntry = {
+  symbolKind: 'entity' | 'feature';
+  id: string;
+  targets: Array<{ artifact: string; file: string; line: number }>;
+};
+
+export type SequenceDiagramEntry = {
+  featureId: string;
+  featureName: string;
+  mermaid: string;
+};
+
 export type CodegenBundle = {
   project: Project;
   profile: ArchitectureProfile;
@@ -333,16 +365,24 @@ export type CodegenBundle = {
     warnings: ValidationIssue[];
     errors: ValidationIssue[];
   };
+  symbolIndex: SymbolIndexEntry[];
+  sequenceDiagrams: SequenceDiagramEntry[];
   artifacts: {
     sqlDdl: string;
     seedSql: string;
     csharpModels: string;
     csharpDbContext: string;
     csharpEndpoints: string;
+    csharpScaffolding: string;
+    csharpCustomExtensions: string;
     openApiJson: string;
     typescriptModels: string;
+    typescriptClient: string;
     refineResources: string;
+    reactPages: string;
     nunitTests: string;
+    playwrightTests: string;
+    integrationTests: string;
     generationPlanJson: string;
     conformanceReportJson: string;
   };
@@ -384,6 +424,7 @@ export type PublicationPreview = {
   targetBranch: string;
   publicationMode: string;
   readyToPublish: boolean;
+  remoteMainSha: string;
   candidateSha: string;
   irDigest: string;
   planDigest: string;
@@ -481,6 +522,66 @@ export function runSimulation(
 
 export function getPublicationPreview(token: string, projectId: string, signal?: AbortSignal): Promise<PublicationPreview> {
   return request(`/api/projects/${encodeURIComponent(projectId)}/publication-preview`, { method: 'POST', signal, body: '{}' }, token, fetch);
+}
+
+export function publishToMain(
+  token: string,
+  projectId: string,
+  expectedBaseSha: string,
+  migrationApproved = false,
+  signal?: AbortSignal
+): Promise<{ published: boolean; repositorySlug: string; remoteMainSha: string; entry: PublicationEntry; publicationHistory: PublicationEntry[] }> {
+  return request(
+    `/api/projects/${encodeURIComponent(projectId)}/publish`,
+    { method: 'POST', signal, body: JSON.stringify({ expectedBaseSha, migrationApproved }) },
+    token,
+    fetch
+  );
+}
+
+export function listArchitectureProfiles(token: string, signal?: AbortSignal): Promise<ArchitectureProfile[]> {
+  return request('/api/architecture-profiles', { signal }, token, fetch);
+}
+
+export function updateProjectProfile(token: string, projectId: string, profileId: string, signal?: AbortSignal): Promise<{ projectId: string; profile: ArchitectureProfile }> {
+  return request(
+    `/api/projects/${encodeURIComponent(projectId)}/profile`,
+    { method: 'PUT', signal, body: JSON.stringify({ profileId }) },
+    token,
+    fetch
+  );
+}
+
+export function updateProjectRepository(
+  token: string,
+  projectId: string,
+  repositorySlug: string,
+  signal?: AbortSignal
+): Promise<{ projectId: string; repositorySlug: string; remoteMainSha: string }> {
+  return request(
+    `/api/projects/${encodeURIComponent(projectId)}/repository`,
+    { method: 'PUT', signal, body: JSON.stringify({ repositorySlug }) },
+    token,
+    fetch
+  );
+}
+
+export function restoreRevision(
+  token: string,
+  projectId: string,
+  revisionNumber: number,
+  signal?: AbortSignal
+): Promise<{ revision: ProjectRevision; manifest: BusinessManifest }> {
+  return request(
+    `/api/projects/${encodeURIComponent(projectId)}/revisions/${revisionNumber}/restore`,
+    { method: 'POST', signal, body: '{}' },
+    token,
+    fetch
+  );
+}
+
+export function listMcpTools(token: string, signal?: AbortSignal): Promise<{ server: string; version: string; tools: Array<{ name: string; description: string }> }> {
+  return request('/api/mcp/tools', { signal }, token, fetch);
 }
 
 export function listUsers(token: string, signal?: AbortSignal): Promise<WorkspaceUser[]> {

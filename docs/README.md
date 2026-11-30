@@ -1,76 +1,69 @@
-# BusinessForge — executable bootstrap kit
+# BusinessForge Studio & Architecture Compiler
 
-A starter control plane and shared model-generation proof for a multi-project, business-driven .NET + React platform.
-This is **not** the complete universal business-to-application compiler.
+A multi-project, business-driven application compiler and React Studio control plane running on Node.js 22, Express, TypeScript, and Vite.
 
-## Requirements (macOS)
+## Runtime & Requirements
 
-- .NET SDK 10.x, Node.js LTS + npm, Python 3, Git, GitHub CLI (`gh`)
-- Docker Desktop/Podman when running generated PostgreSQL projects
-- A GitHub account authenticated using `gh auth login`
+- Node.js 22 (`npm run dev`, `npm run build`, `npm test`)
+- Python 3 (`python3 tasks/scripts/taskctl.py`)
+- Server port: `3000` (`http://127.0.0.1:3000`, `/health` at `http://127.0.0.1:3000/health`)
 
-## Commands in order
-
-```bash
-# Extract BusinessForge-Bootstrap.zip, then run:
-cd businessforge-bootstrap
-bash scripts/clone-references.sh --minimal  # optional --all for more references
-bash scripts/init.sh
-bash scripts/verify.sh
-bash scripts/run-demo.sh                  # Ctrl+C to stop
-```
-
-React Studio: http://127.0.0.1:5173 | API health: http://127.0.0.1:5070/health
-
-## Model → .NET + TypeScript using MSBuild
+## Quick Start Commands
 
 ```bash
-python3 scripts/modelctl.py init-project sales
-python3 scripts/modelctl.py add-entity sales Customer
-python3 scripts/modelctl.py add-field sales Customer Name string --required
-python3 scripts/modelctl.py add-enum sales CustomerStatus New Active Inactive
-python3 scripts/modelctl.py add-field sales Customer Status CustomerStatus --required
-dotnet msbuild BusinessForge.Build.proj -t:GenerateModels
-# C#: src/BusinessForge.GeneratedModels/Generated/Sales.g.cs
-# TS: studio/src/generated/sales.generated.ts
+npm install
+npm test          # Runs Studio API client, compiler P1-P9/AR/EX, and HTTP integration tests
+npm run build     # Type-checks server/compiler/CLI/Studio and builds studio/dist
+npm run dev       # Starts BusinessForge Studio + Control API on http://0.0.0.0:3000
 ```
 
-`Generated` files are generated-only. Do not manually edit them. Manifest JSON is the source of truth.
-Current generator supports primitive fields, enum/constants/recordStruct typed statuses. It does not generate complete CRUD endpoints, migrations, React forms, API calls, rules or workflows yet.
-
-## Existing repository / New generated application
+## Compiler & CLI (`cli.ts`)
 
 ```bash
-bash scripts/link-project.sh hieugc/crm-platform crm-existing
-bash scripts/new-generated-app.sh crm
+npm run bf -- list
+npm run bf -- validate crm
+npm run bf -- ir crm
+npm run bf -- plan crm
+npm run bf -- conformance crm
+npm run bf -- graph crm
+npm run bf -- codegen crm
+npm run bf -- diff crm hrm
+npm run bf -- test
+npm run bf -- mcp
 ```
 
-`link-project` clones or symlinks an existing repo into `connected-projects/` (excluded from BusinessForge Git).
-`new-generated-app` uses the CleanArchitecture template. Before generating application projects, BE-01 must normalize dependencies that require commercial/RPL licensing. See `docs/12-oss-first-architecture.md`.
+Manifest JSON files under `business/projects/*.json` and fixtures under `business/fixtures/*.json` remain the canonical inputs. Generated outputs include:
 
-## GitHub `main` only, no PR or merge
+- SQL DDL (constraints, foreign-key/unique indexes) and fixture seed SQL
+- Clean Architecture `.slnx` scaffolding (Mapster MIT, FluentValidation Apache-2.0, Stateless Apache-2.0; excluding commercial/RPL packages) and custom extension boundaries
+- C# domain models, EF Core `DbContext`, Minimal API + Stateless endpoints
+- OpenAPI 3.0.3 spec, typed TypeScript models/API client, Refine MIT resources, and React CRUD pages
+- NUnit acceptance tests, PostgreSQL integration tests, and Playwright E2E specs
+- Deterministic `GenerationPlan`, conformance report, Roslyn/TS symbol spans, and Mermaid sequence diagrams
+
+## Fast-Forward `main` Publication & Quality Gates
+
+Before publishing to the bound repository's `main` branch (`owner/repo`), Studio verifies:
+
+1. Manifest schema & semantic cross-references
+2. Clean Architecture & OSS license conformance (`ARCH-001`..`ARCH-007`)
+3. Rule and workflow acceptance test suite
+4. Typed revision diff and SQL migration safety (`Safe` / `Warning` / `Destructive` with explicit approval gate)
+5. Fast-forward base SHA check (`409` on stale remote SHA, no force pushes or merges)
+
+## Task Tracker
 
 ```bash
-gh auth login
-bash scripts/github-init.sh OWNER/businessforge
-bash scripts/git-push-main.sh BF-CORE-000001 'Bootstrap source, tasks and docs'
+python3 tasks/scripts/taskctl.py summary
+python3 tasks/scripts/taskctl.py list --phase AR
+python3 tasks/scripts/taskctl.py show AR-01
 ```
 
-Push runs tests and full build; refuses divergent remote history, force pushes, rebase and merge.
-If the repository exists with unrelated commits, do not push this independent history into it.
-The source-of-truth for each linked project remains that project's own `origin/main`.
+Task register: `tasks/tasks.json` and `tasks/ROADMAP.md` (83 tasks across `P0–P9`, `AR`, `EX`, and `BOOT`).
 
-## Task tracker
+## Architecture Documentation
 
-```bash
-bash scripts/task-status.sh summary
-bash scripts/task-status.sh list --phase P1
-bash scripts/task-status.sh set B-01 IN_PROGRESS
-```
-
-Task register: `tasks/tasks.json` (69 development tasks + 9 bootstrap steps); architecture decisions and package/license matrix: `docs/12-oss-first-architecture.md` and `docs/11-resources.md`.
-
-## Architecture Engine
-
-- [Architecture Engine & Compiler Blueprint](14-architecture-engine-blueprint.md) — profile dimensions, typed IR, GenerationPlan, OSS adapters, compiler gates and worker integration.
-- [Merlin task handoff](merlin/README.md) — current task registry and execution order.
+- [Architecture Engine & Compiler Blueprint](14-architecture-engine-blueprint.md)
+- [OSS-First Architecture & License Policy](12-oss-first-architecture.md)
+- [Approved Dependencies & Resources](11-resources.md)
+- [Merlin Task Handoff](merlin/README.md)

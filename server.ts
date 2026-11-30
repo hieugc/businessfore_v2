@@ -56,6 +56,17 @@ interface ProjectRecord {
   settings: ProjectSettings;
   profileId: string;
   repositorySlug: string;
+  remoteMainSha: string;
+  publicationHistory: Array<{
+    generationId: string;
+    commitSha: string;
+    baseSha: string;
+    branch: string;
+    author: string;
+    irDigest: string;
+    planDigest: string;
+    publishedAt: string;
+  }>;
 }
 
 interface ProjectRevision {
@@ -383,9 +394,15 @@ function buildJobArtifacts(project: ProjectRecord, fixedIds = false): StoredArti
     { idSeed: '22222222-2222-2222-2222-222222222228', kind: 'csharp-models', relativePath: `backend/src/App.Domain/${project.id}.g.cs`, text: bundle.artifacts.csharpModels },
     { idSeed: '22222222-2222-2222-2222-222222222229', kind: 'ef-dbcontext', relativePath: `backend/src/App.Infrastructure/${project.id}DbContext.g.cs`, text: bundle.artifacts.csharpDbContext },
     { idSeed: '22222222-2222-2222-2222-22222222222a', kind: 'csharp-endpoints', relativePath: `backend/src/App.Web/${project.id}Endpoints.g.cs`, text: bundle.artifacts.csharpEndpoints },
+    { idSeed: '22222222-2222-2222-2222-22222222222e', kind: 'csharp-scaffolding', relativePath: `backend/${project.id}.slnx`, text: bundle.artifacts.csharpScaffolding },
+    { idSeed: '22222222-2222-2222-2222-22222222222f', kind: 'csharp-extensions', relativePath: `backend/src/App.Application/${project.id}CustomExtensions.cs`, text: bundle.artifacts.csharpCustomExtensions },
     { idSeed: '22222222-2222-2222-2222-22222222222b', kind: 'openapi-spec', relativePath: 'contracts/openapi.json', text: bundle.artifacts.openApiJson },
+    { idSeed: '22222222-2222-2222-2222-222222222230', kind: 'typescript-client', relativePath: `frontend/src/generated/${project.id}.client.ts`, text: bundle.artifacts.typescriptClient },
     { idSeed: '22222222-2222-2222-2222-22222222222c', kind: 'refine-resources', relativePath: `frontend/src/generated/${project.id}.resources.ts`, text: bundle.artifacts.refineResources },
+    { idSeed: '22222222-2222-2222-2222-222222222231', kind: 'react-pages', relativePath: `frontend/src/generated/${project.id}.pages.tsx`, text: bundle.artifacts.reactPages },
     { idSeed: '22222222-2222-2222-2222-22222222222d', kind: 'nunit-tests', relativePath: `backend/tests/${project.id}AcceptanceTests.g.cs`, text: bundle.artifacts.nunitTests },
+    { idSeed: '22222222-2222-2222-2222-222222222232', kind: 'playwright-tests', relativePath: `frontend/tests/${project.id}.e2e.spec.ts`, text: bundle.artifacts.playwrightTests },
+    { idSeed: '22222222-2222-2222-2222-222222222233', kind: 'integration-tests', relativePath: `backend/tests/${project.id}IntegrationTests.g.cs`, text: bundle.artifacts.integrationTests },
   ];
 
   return items.map((item) => {
@@ -487,6 +504,8 @@ async function seedBootstrapData(): Promise<void> {
           settings: defaultSettings(),
           profileId: DEFAULT_PROFILE.id,
           repositorySlug: `hieugc/${slug}-generated`,
+          remoteMainSha: sha256Hex(`init:${slug}`).slice(0, 12),
+          publicationHistory: [],
         };
         workspaceProjects.set(slug, record);
 
@@ -566,7 +585,7 @@ function getWorkspaceProjects(workspaceId: string): Map<string, ProjectRecord> {
   return map;
 }
 
-async function startServer() {
+export async function createControlApiApp(options: { attachVite?: boolean } = {}) {
   await seedBootstrapData();
 
   const app = express();
@@ -741,6 +760,8 @@ async function startServer() {
       settings: defaultSettings(),
       profileId: DEFAULT_PROFILE.id,
       repositorySlug: `hieugc/${slug}-generated`,
+      remoteMainSha: sha256Hex(`init:${slug}`).slice(0, 12),
+      publicationHistory: [],
     };
     workspaceProjects.set(slug, record);
 
@@ -786,6 +807,8 @@ async function startServer() {
       manifestVersion: project.manifestVersion,
       manifestSha256: project.manifestSha256,
       repositorySlug: project.repositorySlug,
+      remoteMainSha: project.remoteMainSha,
+      publicationHistory: project.publicationHistory,
       profile,
       validation,
       ir,
@@ -911,6 +934,49 @@ async function startServer() {
     }
   });
 
+  app.put('/api/projects/:projectId/profile', requireAuth('Editor'), (req: AuthenticatedRequest, res) => {
+    const projectId = String(req.params.projectId ?? '');
+    if (!SLUG_PATTERN.test(projectId)) {
+      res.status(400).json({ error: 'Invalid project id.' });
+      return;
+    }
+    const project = getWorkspaceProjects(req.auth!.workspaceId).get(projectId);
+    if (!project) {
+      res.status(404).end();
+      return;
+    }
+    const body = (req.body ?? {}) as { profileId?: string };
+    const profileId = String(body.profileId ?? '').trim();
+    const profile = profilesById.get(profileId);
+    if (!profile) {
+      res.status(400).json({ error: `Architecture profile '${profileId}' does not exist in catalog.` });
+      return;
+    }
+    project.profileId = profile.id;
+    res.json({ projectId: project.id, profile });
+  });
+
+  app.put('/api/projects/:projectId/repository', requireAuth('Editor'), (req: AuthenticatedRequest, res) => {
+    const projectId = String(req.params.projectId ?? '');
+    if (!SLUG_PATTERN.test(projectId)) {
+      res.status(400).json({ error: 'Invalid project id.' });
+      return;
+    }
+    const project = getWorkspaceProjects(req.auth!.workspaceId).get(projectId);
+    if (!project) {
+      res.status(404).end();
+      return;
+    }
+    const body = (req.body ?? {}) as { repositorySlug?: string };
+    const repo = String(body.repositorySlug ?? '').trim();
+    if (!/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(repo)) {
+      res.status(400).json({ error: 'Repository slug must follow owner/repo format.' });
+      return;
+    }
+    project.repositorySlug = repo;
+    res.json({ projectId: project.id, repositorySlug: project.repositorySlug, remoteMainSha: project.remoteMainSha });
+  });
+
   app.get('/api/projects/:projectId/revisions', requireAuth('Viewer'), (req: AuthenticatedRequest, res) => {
     const projectId = String(req.params.projectId ?? '');
     if (!SLUG_PATTERN.test(projectId)) {
@@ -987,6 +1053,53 @@ async function startServer() {
     list.push(revision);
     revisionsByWorkspaceProject.set(key, list);
     res.status(201).json(revision);
+  });
+
+  app.post('/api/projects/:projectId/revisions/:revisionNumber/restore', requireAuth('Editor'), (req: AuthenticatedRequest, res) => {
+    const projectId = String(req.params.projectId ?? '');
+    const revNum = Number(req.params.revisionNumber);
+    if (!SLUG_PATTERN.test(projectId) || !Number.isInteger(revNum) || revNum < 1) {
+      res.status(400).json({ error: 'Invalid project id or revision number.' });
+      return;
+    }
+    const project = getWorkspaceProjects(req.auth!.workspaceId).get(projectId);
+    if (!project) {
+      res.status(404).end();
+      return;
+    }
+    const revKey = `${req.auth!.workspaceId}:${projectId}`;
+    const revs = revisionsByWorkspaceProject.get(revKey) ?? [];
+    const target = revs.find((r) => r.revisionNumber === revNum);
+    if (!target) {
+      res.status(404).json({ error: `Revision #${revNum} not found.` });
+      return;
+    }
+    const restored = structuredClone(target.canonicalSnapshot);
+    const manifestContent = JSON.stringify(restored, null, 2) + '\n';
+    project.manifest = restored;
+    project.name = restored.name?.trim() || project.name;
+    project.description = restored.description?.trim() ?? '';
+    project.entityCount = restored.entities.length;
+    project.manifestContent = manifestContent;
+    project.manifestSha256 = sha256Hex(manifestContent);
+
+    const ir = compileBusinessIr(restored);
+    const head = revs[revs.length - 1] ?? null;
+    const newRev: ProjectRevision = {
+      id: crypto.randomUUID(),
+      workspaceId: req.auth!.workspaceId,
+      projectId,
+      revisionNumber: revs.length + 1,
+      baseRevisionId: head?.id ?? null,
+      canonicalSnapshot: structuredClone(restored),
+      digest: ir.irDigest,
+      summary: `Restored snapshot from revision #${revNum}`,
+      createdAt: new Date().toISOString(),
+      createdBy: req.auth!.userName,
+    };
+    revs.push(newRev);
+    revisionsByWorkspaceProject.set(revKey, revs);
+    res.json({ revision: newRev, manifest: restored });
   });
 
   app.get('/api/projects/:projectId/diff', requireAuth('Viewer'), (req: AuthenticatedRequest, res) => {
@@ -1136,6 +1249,7 @@ async function startServer() {
       targetBranch: 'main',
       publicationMode: 'fast-forward-only',
       readyToPublish: ready,
+      remoteMainSha: project.remoteMainSha,
       candidateSha: commitDigest.slice(0, 12),
       irDigest: ir.irDigest,
       planDigest: plan.planDigest,
@@ -1152,6 +1266,87 @@ async function startServer() {
         author: req.auth!.userName,
         gateStatus: ready ? 'PASSED' : 'BLOCKED',
       },
+    });
+  });
+
+  app.post('/api/projects/:projectId/publish', requireAuth('Editor'), (req: AuthenticatedRequest, res) => {
+    const projectId = String(req.params.projectId ?? '');
+    if (!SLUG_PATTERN.test(projectId)) {
+      res.status(400).json({ error: 'Invalid project id.' });
+      return;
+    }
+    const project = getWorkspaceProjects(req.auth!.workspaceId).get(projectId);
+    if (!project) {
+      res.status(404).end();
+      return;
+    }
+
+    const body = (req.body ?? {}) as { expectedBaseSha?: string; migrationApproved?: boolean };
+    const expectedBaseSha = String(body.expectedBaseSha ?? '').trim();
+    if (!expectedBaseSha || expectedBaseSha !== project.remoteMainSha) {
+      res.status(409).json({
+        code: 'FAST_FORWARD_CONFLICT',
+        error: `Fast-forward rejected: remote main is at ${project.remoteMainSha}, expected ${expectedBaseSha || 'none'}. Fetch latest main and re-run preview.`,
+        remoteMainSha: project.remoteMainSha,
+      });
+      return;
+    }
+
+    const profile = profilesById.get(project.profileId) ?? DEFAULT_PROFILE;
+    const ir = compileBusinessIr(project.manifest);
+    const plan = compileGenerationPlan(ir, profile, project.settings);
+    const conformance = checkConformance(project.manifest, profile, project.settings);
+    const suite = runTestSuite(project.manifest);
+    const revs = revisionsByWorkspaceProject.get(`${req.auth!.workspaceId}:${projectId}`) ?? [];
+    const latestDiff =
+      revs.length > 1
+        ? diffManifests(revs[revs.length - 2].canonicalSnapshot, revs[revs.length - 1].canonicalSnapshot)
+        : null;
+
+    if (!conformance.architectureCompliant || !suite.allPassed) {
+      res.status(422).json({ error: 'Quality gates failed: architecture conformance and acceptance suite must pass before publish.' });
+      return;
+    }
+    if (latestDiff?.overallSafety === 'Destructive' && !body.migrationApproved) {
+      res.status(422).json({ error: 'Destructive schema migration requires explicit approval before publishing to main.' });
+      return;
+    }
+
+    const generationId = crypto.randomUUID();
+    const nextCommitSha = sha256Hex(`${project.remoteMainSha}:${project.manifestSha256}:${generationId}`).slice(0, 12);
+    const entry = {
+      generationId,
+      commitSha: nextCommitSha,
+      baseSha: project.remoteMainSha,
+      branch: 'main',
+      author: req.auth!.userName,
+      irDigest: ir.irDigest,
+      planDigest: plan.planDigest,
+      publishedAt: new Date().toISOString(),
+    };
+    project.remoteMainSha = nextCommitSha;
+    project.publicationHistory.unshift(entry);
+    res.status(201).json({
+      published: true,
+      repositorySlug: project.repositorySlug,
+      remoteMainSha: project.remoteMainSha,
+      entry,
+      publicationHistory: project.publicationHistory,
+    });
+  });
+
+  app.get('/api/mcp/tools', requireAuth('Viewer'), (_req, res) => {
+    res.json({
+      server: 'businessforge-studio-mcp',
+      version: '1.0.0',
+      tools: [
+        { name: 'businessforge.validate_manifest', description: 'Validate BusinessManifest schema and cross-references' },
+        { name: 'businessforge.compile_ir', description: 'Compile manifest to deterministic Business IR' },
+        { name: 'businessforge.diff_revisions', description: 'Compute typed revision diff and SQL migration safety report' },
+        { name: 'businessforge.emit_codegen', description: 'Generate SQL, C# CleanArchitecture, OpenAPI, TypeScript, Refine, and Tests' },
+        { name: 'businessforge.run_acceptance_tests', description: 'Simulate validation rules and workflow transitions' },
+        { name: 'businessforge.publish_main_ff', description: 'Verify fast-forward push readiness and quality gates' },
+      ],
     });
   });
 
@@ -1383,36 +1578,44 @@ async function startServer() {
   const studioDist = path.join(repoRoot, 'studio', 'dist');
   const useProdStatic = process.env.NODE_ENV === 'production' && fsSync.existsSync(studioDist);
 
-  if (useProdStatic) {
-    app.use(express.static(studioDist));
-    app.use((_req, res) => {
-      res.sendFile(path.join(studioDist, 'index.html'));
-    });
-  } else {
-    const [{ createServer: createViteServer }, { default: react }] = await Promise.all([
-      import('vite'),
-      import('@vitejs/plugin-react'),
-    ]);
-    const vite = await createViteServer({
-      configFile: false,
-      root: path.join(repoRoot, 'studio'),
-      plugins: [react()],
-      server: {
-        middlewareMode: true,
-        allowedHosts: true,
-      },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
+  if (options.attachVite !== false) {
+    if (useProdStatic) {
+      app.use(express.static(studioDist));
+      app.use((_req, res) => {
+        res.sendFile(path.join(studioDist, 'index.html'));
+      });
+    } else {
+      const [{ createServer: createViteServer }, { default: react }] = await Promise.all([
+        import('vite'),
+        import('@vitejs/plugin-react'),
+      ]);
+      const vite = await createViteServer({
+        configFile: false,
+        root: path.join(repoRoot, 'studio'),
+        plugins: [react()],
+        server: {
+          middlewareMode: true,
+          allowedHosts: true,
+        },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    }
   }
 
-  const port = 3000;
-  app.listen(port, '0.0.0.0', () => {
-    console.log(`BusinessForge Studio server listening on http://0.0.0.0:${port}`);
-  });
+  return app;
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start BusinessForge Studio server:', err);
-  process.exit(1);
-});
+if (process.env.BUSINESSFORGE_TEST_MODE !== '1') {
+  createControlApiApp({ attachVite: true })
+    .then((app) => {
+      const port = 3000;
+      app.listen(port, '0.0.0.0', () => {
+        console.log(`BusinessForge Studio server listening on http://0.0.0.0:${port}`);
+      });
+    })
+    .catch((err) => {
+      console.error('Failed to start BusinessForge Studio server:', err);
+      process.exit(1);
+    });
+}
